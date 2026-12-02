@@ -3,7 +3,7 @@ import { CONFIG } from './config.js';
 import { call, token, DEMO } from './api.js';
 import { S, load, isGuest, isAdmin, can, myOpenOrders, pendingFiles, pendingUsers, invalidate, badgeInfo, canAddPlan } from './store.js';
 import { esc, $, $$, on } from './util.js';
-import { icon, avatar, toast, closeModal } from './ui.js';
+import { icon, avatar, toast, closeModal, markRouteModal } from './ui.js';
 import { loginView, linkLineFlow } from './views/login.js';
 import * as Home from './views/home.js';
 import * as Plans from './views/plans.js';
@@ -109,8 +109,11 @@ function render() {
   main.classList.toggle('wide', name === 'plans');   // ทะเบียนแผนใช้ความกว้างเต็มจอ (คอลัมน์เยอะ)
   main.style.animation = 'none'; void main.offsetWidth; main.style.animation = '';
   window.scrollTo({ top: 0 });
+  const before = $('#modal-root').firstElementChild;
   try { (r.fn ? r.mod[r.fn] : r.mod.view)(main, arg, app); }
   catch (e) { console.error(e); main.innerHTML = `<div class="empty">เกิดข้อผิดพลาดในการแสดงหน้า: ${esc(e.message)}</div>`; }
+  const opened = $('#modal-root').firstElementChild;
+  if (arg && opened && opened !== before) markRouteModal(location.hash, '#/' + name);
 }
 
 function menu() {

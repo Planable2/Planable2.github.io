@@ -23,7 +23,41 @@ const monthsBack = (a, b) => (Number(b.slice(0, 4)) - Number(a.slice(0, 4))) * 1
 const num = (v) => v !== '' && v !== null && v !== undefined && !isNaN(Number(v));
 const lowest = (vals) => { const n = vals.filter(num).map(Number); return n.length > 1 ? Math.min(...n) : null; };
 const cell = (v, low) => `<td class="r num" style="${low !== null && num(v) && Number(v) === low ? 'color:#0058B0;font-weight:700' : ''}">${fmt(v)}</td>`;
-const fileLink = (d) => (d.file_url ? ` <a href="${esc(d.file_url)}" target="_blank" rel="noopener" title="เปิดเอกสาร">${icon('file', 14)}</a>` : '');
+const fileLink = (d) => (d.file_url ? ` <a class="chip" style="height:26px;gap:4px;vertical-align:middle" href="${esc(d.file_url)}" target="_blank" rel="noopener" title="${esc(libName(d.file_url) || 'เปิดเอกสาร')}">${icon('file', 13)}ดูเอกสาร</a>` : '');
+const addMonths = (ym, n) => iso(new Date(Number(ym.slice(0, 4)), Number(ym.slice(5, 7)) - 1 + n, 1)).slice(0, 7);
+/** พาณิชย์ (กรุงเทพฯ) ประกาศย้อนหลัง: ราคาที่ใช้เดือน ธ.ค. = ราคาที่ประกาศเป็น "เดือน พ.ย." • ใบสืบบริษัทใช้เดือนตรงกัน */
+const LAG = { 'พาณิชย์': 1 };
+const priceMonth = (s, cur) => addMonths(cur, -(LAG[s] || 0));
+/** ใบสืบยางของแหล่ง s ที่ใช้กับเดือน cur: เดือนที่ตรง (หลังเลื่อนตาม LAG) • ยังไม่ออกใช้เดือนล่าสุดก่อนหน้า (ย้อนไม่เกิน 3 เดือน) */
+const asphaltDoc = (all, s, cur) => { const at = priceMonth(s, cur); return all.filter((d) => d.source === s && d.period <= at && monthsBack(d.period, at) <= 3).sort(by('period')).pop(); };
+
+/* ---------- เอกสารจากคลังเอกสาร (ไฟล์จาก LINE + เอกสารอ้างอิง) ---------- */
+const library = () => S.db.Files.filter((f) => f.drive_url).map((f) => ({ name: f.name, url: f.drive_url, cat: f.category || 'รอจัดหมวด', at: f.sent_at || '', ext: f.ext || '' }))
+  .concat((S.db.RefDocs || []).filter((d) => d.url).map((d) => ({ name: d.title || d.file_name, url: d.url, cat: 'อ้างอิง • ' + (d.category || ''), at: d.created_at || '', ext: d.ext || '' })))
+  .sort((a, b) => (a.at < b.at ? 1 : -1));
+const libName = (url) => (url && (library().find((x) => x.url === url) || {}).name) || '';
+/** ปุ่ม "เลือกจากคลังเอกสาร" ใต้ช่องลิงก์: รายการค้นหาได้ในฟอร์มเดียวกัน (ไม่เปิดหน้าต่างซ้อน) */
+function libPicker(input) {
+  const box = document.createElement('div');
+  box.className = 'col'; box.style.gap = '6px';
+  input.closest('label').after(box);
+  let q = '', open = false;
+  const draw = () => {
+    const cur = input.value.trim(), name = libName(cur);
+    const ql = q.trim().toLowerCase(), list = library().filter((x) => !ql || (x.name + ' ' + x.cat).toLowerCase().includes(ql)).slice(0, 60);
+    box.innerHTML = `<div class="row wrap" style="gap:8px"><button type="button" class="btn sm" data-lp="t">${icon('file', 14)}${open ? 'ปิดรายการ' : 'เลือกจากคลังเอกสาร'}</button>
+      ${cur ? `<a class="chip" href="${esc(cur)}" target="_blank" rel="noopener">${icon('ext', 13)}${esc(name || 'เปิดลิงก์')}</a><button type="button" class="chip" data-lp="x">ล้าง</button>` : '<span class="faint small">หรือวางลิงก์เอง</span>'}</div>
+      ${open ? `<div class="col" style="gap:6px;background:var(--soft);border-radius:16px;padding:10px">
+        <input class="inp" data-lp="q" value="${esc(q)}" placeholder="ค้นชื่อไฟล์ / หมวด เช่น Tipco, ใบเสนอราคา" style="height:38px">
+        <div style="max-height:220px;overflow-y:auto">${list.length ? list.map((x, i) => `<button type="button" class="row" data-lp-i="${i}" style="width:100%;text-align:left;padding:8px 6px;border:0;border-top:1px solid var(--line2);background:${x.url === cur ? 'var(--accent-soft)' : 'transparent'};cursor:pointer;gap:8px"><span class="grow small"><b style="word-break:break-all">${esc(x.name)}</b><br><span class="faint">${esc(x.cat)}${x.at ? ' • ' + thDate(x.at) : ''}</span></span>${x.url === cur ? '<span class="tag green">เลือกอยู่</span>' : ''}</button>`).join('') : '<span class="faint small">ไม่พบเอกสาร — ส่งไฟล์เข้ากลุ่ม LINE หรือเพิ่มที่ คลังเอกสาร › เอกสารอ้างอิง</span>'}</div></div>` : ''}`;
+    $('[data-lp="t"]', box).onclick = () => { open = !open; draw(); if (open) $('[data-lp="q"]', box).focus(); };
+    if ($('[data-lp="x"]', box)) $('[data-lp="x"]', box).onclick = () => { input.value = ''; draw(); };
+    if ($('[data-lp="q"]', box)) $('[data-lp="q"]', box).oninput = (e) => { q = e.target.value; const pos = e.target.selectionStart; draw(); const i = $('[data-lp="q"]', box); i.focus(); i.setSelectionRange(pos, pos); };
+    $$('[data-lp-i]', box).forEach((b) => (b.onclick = () => { input.value = list[Number(b.dataset.lpI)].url; open = false; draw(); }));
+  };
+  input.addEventListener('change', draw);
+  draw();
+}
 const shortConcrete = (n) => n.replace(/^คอนกรีตผสมเสร็จ\s*/, '').replace(/รูปลูกบาศก์\s*/, 'ลูกบาศก์ ').replace(/\s*และรูปทรงกระบอก\s*/, ' / ทรงกระบอก ').replace(/กก\.\/ตร\.ซม\./g, 'ksc');
 
 export function view(main, arg, app) {
@@ -40,28 +74,34 @@ export const fuelRoute = (main, arg, app) => view(main, 'fuel', app);
 
 /* ---------- ยางแอสฟัลต์: พาณิชย์ (อัตโนมัติ) + ใบสืบรายเดือน ---------- */
 function asphalt(main, app, head) {
-  const all = docsOf('asphalt'), months = uniq(all.map((d) => d.period)).sort();
-  const cur = ui.month || months[months.length - 1] || iso(today()).slice(0, 7);
+  const all = docsOf('asphalt'), thisMonth = iso(today()).slice(0, 7);
+  // เดือนที่มีราคา (นับตามเดือนที่ใช้ราคา — พาณิชย์เลื่อนไป 1 เดือน) • เริ่มต้น = เดือนล่าสุดที่มีราคา แต่ไม่เกินเดือนปัจจุบัน
+  const months = uniq(all.map((d) => addMonths(d.period, LAG[d.source] || 0))).sort();
+  const latest = months.filter((m) => m <= thisMonth).pop() || months[0];
+  const cur = ui.month || latest || thisMonth;
   const srcs = uniq(['พาณิชย์'].concat(all.map((d) => d.source).sort()));
-  // แต่ละแหล่ง: ราคาเดือนที่เลือก • ถ้ายังไม่ออกใช้เดือนล่าสุดก่อนหน้า (ย้อนไม่เกิน 3 เดือน)
-  const cols = srcs.map((s) => ({ s, d: all.filter((d) => d.source === s && d.period <= cur && monthsBack(d.period, cur) <= 3).sort(by('period')).pop() })).filter((c) => c.d);
+  const cols = srcs.map((s) => ({ s, d: asphaltDoc(all, s, cur) })).filter((c) => c.d);
+  cols.forEach((c) => (c.carried = c.d.period !== priceMonth(c.s, cur)));
   const bo = bulkOnly();
   cols.forEach((c) => { c.p = {}; pricesOf(c.d.doc_id).forEach((r) => (c.p[r.item] = r)); c.two = Object.values(c.p).some((r) => num(r.price2) && !bo.has(r.item)); });
   const names = uniq(items('asphalt').map((i) => i.name).concat(cols.flatMap((c) => Object.keys(c.p)))).filter((n) => cols.some((c) => c.p[n]));
   const edit = can('edit_price');
   main.innerHTML = `${head}
-  <div class="page-head"><div class="t"><h1>ราคายางแอสฟัลต์ • ${thMonth(cur)}</h1><span class="muted small">Bulk = บาท/ตัน • ไม่รวม VAT • พาณิชย์ (กรุงเทพฯ) ดึงอัตโนมัติ • <b style="color:#0058B0">สีน้ำเงิน</b> = ถูกสุดในแถว</span></div>
+  <div class="page-head"><div class="t"><h1>ราคายางแอสฟัลต์ • ${thMonth(cur)}</h1><span class="muted small">Bulk = บาท/ตัน • ไม่รวม VAT • พาณิชย์ (กรุงเทพฯ) ดึงอัตโนมัติ และประกาศย้อนหลัง 1 เดือน: เดือน ${thMonth(cur)} ใช้ราคาประกาศเดือน ${thMonth(priceMonth('พาณิชย์', cur))} • <b style="color:#0058B0">สีน้ำเงิน</b> = ถูกสุดในแถว</span></div>
     <label class="f" style="flex:0 0 170px">เดือน<input class="inp" type="month" id="pa-m" value="${esc(cur)}"></label>
     ${edit ? `<button class="btn pri" id="pa-add">${icon('plus', 16)}กรอกราคาจากใบสืบ</button>` : ''}</div>
   ${names.length ? `<section class="card flush scroll-x"><table class="tbl"><thead>
-    <tr><th style="padding-left:18px">ชนิดยาง</th>${cols.map((c) => `<th class="r" colspan="${c.two ? 2 : 1}"><b>${esc(srcLabel(c.s))}</b>${fileLink(c.d)}${edit && !AUTO.includes(c.s) ? ` <button class="chip" style="height:26px" data-ed="${esc(c.d.doc_id)}">แก้ไข</button>` : ''}<br><span class="faint">${c.d.period !== cur ? 'ใช้ราคา ' : ''}${thMonth(c.d.period)}${c.d.doc_no ? ' • ' + esc(c.d.doc_no) : ''}</span></th>`).join('')}</tr>
+    <tr><th style="padding-left:18px">ชนิดยาง</th>${cols.map((c) => `<th class="r" colspan="${c.two ? 2 : 1}"><b>${esc(srcLabel(c.s))}</b>${fileLink(c.d)}${edit && !AUTO.includes(c.s) ? (c.carried ? ` <button class="chip" style="height:26px" data-cp="${esc(c.d.doc_id)}" title="สร้างใบสืบเดือน ${esc(thMonth(cur))} โดยเริ่มจากราคาเดือน ${esc(thMonth(c.d.period))} (ราคาเดือนเดิมยังอยู่)">${icon('plus', 13)}กรอกเดือนนี้</button>` : ` <button class="chip" style="height:26px" data-ed="${esc(c.d.doc_id)}">แก้ไข</button>`) : ''}<br><span class="faint">${c.carried ? 'ใช้ราคา ' : LAG[c.s] ? 'ราคาประกาศ ' : ''}${thMonth(c.d.period)}${c.d.doc_no ? ' • ' + esc(c.d.doc_no) : ''}</span></th>`).join('')}</tr>
     <tr><th></th>${cols.map((c) => (c.two ? '<th class="r faint">Bulk</th><th class="r faint">บรรจุภัณฑ์</th>' : '<th class="r faint">Bulk</th>')).join('')}</tr></thead>
     <tbody>${names.map((n) => { const low = lowest(cols.map((c) => c.p[n] && c.p[n].price)); return `<tr><td style="padding-left:18px;white-space:nowrap"><b>${esc(n)}</b></td>${cols.map((c) => { const r = c.p[n] || {}; return cell(r.price, low) + (c.two ? `<td class="r num">${bo.has(n) ? '' : fmt(r.price2)}</td>` : ''); }).join('')}</tr>`; }).join('')}</tbody></table></section>
     ${cols.some((c) => c.d.note) ? `<p class="faint small" style="margin:0">${cols.filter((c) => c.d.note).map((c) => esc(srcLabel(c.s) + ': ' + c.d.note)).join(' • ')}</p>` : ''}`
-    : empty('ยังไม่มีราคาเดือนนี้ — ราคาพาณิชย์ดึงอัตโนมัติทุกเช้า • ใบสืบ Tipco/Zola กด "กรอกราคาจากใบสืบ"')}`;
+    : empty(`ยังไม่มีราคาเดือน ${thMonth(cur)}${months.length ? ' — เลือกเดือนที่มีราคาด้านล่าง' : ' — ราคาพาณิชย์ดึงอัตโนมัติทุกเช้า • ใบสืบ Tipco/Zola กด "กรอกราคาจากใบสืบ"'}`)}
+  ${months.length ? `<div class="row wrap small" style="gap:6px"><span class="muted">เดือนที่มีราคา:</span>${months.slice().reverse().map((m) => `<button class="chip ${m === cur ? 'on' : ''}" data-go="${esc(m)}">${thMonth(m)}</button>`).join('')}</div>` : ''}`;
   $('#pa-m').onchange = (e) => { if (e.target.value) { ui.month = e.target.value; view(main, '', app); } };
+  on(main, '[data-go]', 'click', (e, b) => { ui.month = b.dataset.go; view(main, '', app); });
   if ($('#pa-add')) $('#pa-add').onclick = () => docForm('asphalt', null, cur, main, app);
   on(main, '[data-ed]', 'click', (e, b) => docForm('asphalt', S.db.MatDocs.find((d) => d.doc_id === b.dataset.ed), cur, main, app));
+  on(main, '[data-cp]', 'click', (e, b) => docForm('asphalt', null, cur, main, app, S.db.MatDocs.find((d) => d.doc_id === b.dataset.cp)));
 }
 
 /* ---------- วัสดุจากแหล่ง: ใช้ราคาที่ออกล่าสุด ณ วันที่เลือก ---------- */
@@ -117,12 +157,15 @@ function concrete(main, app, head) {
 }
 
 /* ---------- ฟอร์มกรอกราคา (ใบสืบยาง / ออกราคาวัสดุจากแหล่ง) ---------- */
-function docForm(kind, doc, period, main, app) {
+function docForm(kind, doc, period, main, app, from = null) {
   const isA = kind === 'asphalt', provs = provinces();
-  // ออกราคาวัสดุจากแหล่งชุดใหม่: เริ่มจากราคาชุดล่าสุด (ชุดใหม่แทนที่ทั้งชุด — ถ้าเริ่มว่างจะทำให้รายการอื่นหายจากราคาปัจจุบัน)
-  const last = !doc && !isA ? docsOf(kind).filter((d) => d.period <= iso(today())).sort(by('period')).pop() : null;
+  // ชุดใหม่เริ่มจากราคาชุดล่าสุด แก้เฉพาะที่เปลี่ยน • วัสดุจากแหล่ง: ชุดใหม่แทนที่ทั้งชุด (เริ่มว่างจะทำให้รายการอื่นหาย)
+  // ยาง: เริ่มจากใบสืบที่กด "กรอกเดือนนี้" หรือใบสืบล่าสุดของบริษัทนั้นก่อนเดือนที่เลือก
+  const latestA = (s) => docsOf('asphalt').filter((d) => d.source === s && d.period <= period).sort(by('period')).pop() || null;
+  const last = doc ? null : from || (isA ? latestA('Tipco') : docsOf(kind).filter((d) => d.period <= iso(today())).sort(by('period')).pop());
   const old = doc ? pricesOf(doc.doc_id) : last ? pricesOf(last.doc_id) : [];
-  const f = doc ? { ...doc } : { source: isA ? 'Tipco' : last ? last.source : 'สทล.2', period: isA ? period : iso(today()), doc_no: '', doc_date: iso(today()), note: last ? last.note || '' : '', file_url: '' };
+  const f = doc ? { ...doc } : { source: last ? last.source : isA ? 'Tipco' : 'สทล.2', period: isA ? period : iso(today()), doc_no: '', doc_date: iso(today()), note: !isA && last ? last.note || '' : '', file_url: '' };
+  const lastHint = (l) => (l ? ` • เริ่มจากราคา${isA ? 'เดือน ' + thMonth(l.period) : 'ที่ออกเมื่อ ' + thDate(l.period)} แก้เฉพาะที่เปลี่ยน` : '');
   const val = {}; old.forEach((r) => (val[r.item + '|' + r.area] = r));
   const v = (n, a, k) => { const r = val[n + '|' + a]; return r && num(r[k]) ? r[k] : ''; };
   const names = uniq(items(kind).map((i) => i.name).concat(old.map((r) => r.item))).filter((n) => isA || normName(n) !== normName(MIX_NAME));
@@ -130,7 +173,8 @@ function docForm(kind, doc, period, main, app) {
   const inp = (n, a, k, w) => `<td><input class="inp num" style="height:36px;min-width:${w}px" data-n="${esc(n)}" data-a="${esc(a)}" data-k="${k}" value="${esc(v(n, a, k))}" inputmode="decimal"></td>`;
   const bo = bulkOnly();
   const row = (n) => `<tr><td><b>${esc(n)}</b></td>${isA ? inp(n, '-', 'price', 110) + (bo.has(n) ? '<td></td>' : inp(n, '-', 'price2', 110)) : provs.map((a) => inp(n, a, 'price', 90)).join('')}</tr>`;
-  modal(`${modalHead(doc ? 'แก้ไขราคา ' + doc.source : isA ? 'กรอกราคายางจากใบสืบ' : 'ออกราคาวัสดุจากแหล่ง', isA ? 'ไม่รวม VAT • Bulk = บาท/ตัน • ช่องว่าง = ไม่มีราคา' : 'มีผลตั้งแต่วันที่ออกราคา จนกว่าจะออกราคาใหม่ • ช่องว่าง = ไม่มีราคา' + (last ? ` • เริ่มจากราคาที่ออกเมื่อ ${thDate(last.period)} แก้เฉพาะที่เปลี่ยน` : ''))}
+  modal(`${modalHead(doc ? 'แก้ไขราคา ' + doc.source : isA ? 'กรอกราคายางจากใบสืบ' : 'ออกราคาวัสดุจากแหล่ง', (isA ? 'ไม่รวม VAT • Bulk = บาท/ตัน • ช่องว่าง = ไม่มีราคา' : 'มีผลตั้งแต่วันที่ออกราคา จนกว่าจะออกราคาใหม่ • ช่องว่าง = ไม่มีราคา') + (doc ? ` • เปลี่ยน${isA ? 'เดือน' : 'วันที่'} = บันทึกเป็นชุดใหม่ (ชุดเดิมยังอยู่)` : ''))}
+    ${doc ? '' : `<span class="faint small" id="md-from">${esc(lastHint(last).replace(/^ • /, ''))}</span>`}
     <div class="fgrid">
       <label class="f">${isA ? 'บริษัท / แหล่งราคา *' : 'แหล่งราคา *'}<select class="inp" id="md-srcsel">${srcs.map((s) => `<option ${s === f.source ? 'selected' : ''}>${esc(s)}</option>`).join('')}<option value="__new">+ เพิ่ม${isA ? 'บริษัท' : 'แหล่ง'}ใหม่…</option></select></label>
       <label class="f" id="md-srcnew" style="display:none">ชื่อ${isA ? 'บริษัท' : 'แหล่ง'}ใหม่ *<input class="inp" id="md-src" placeholder="${isA ? 'เช่น Shell, ESSO, บจก. …' : 'เช่น สทล.2'}"></label>
@@ -152,7 +196,15 @@ function docForm(kind, doc, period, main, app) {
   const sel = $('#md-srcsel'), box = $('#md-srcnew');
   const showNew = () => { box.style.display = sel.value === '__new' ? '' : 'none'; if (sel.value === '__new') $('#md-src').focus(); };
   if (!srcs.length) sel.value = '__new';
-  sel.onchange = showNew; showNew();
+  libPicker($('#md-url'));
+  // ใบสืบยางชุดใหม่: เปลี่ยนบริษัท → เติมราคาจากใบสืบล่าสุดของบริษัทนั้นใหม่
+  const refill = (d) => {
+    $$('#modal-root [data-n]').forEach((el) => (el.value = ''));
+    if (d) pricesOf(d.doc_id).forEach((r) => ['price', 'price2'].forEach((k) => { const el = $(`#modal-root [data-n="${CSS.escape(r.item)}"][data-a="${CSS.escape(r.area)}"][data-k="${k}"]`); if (el && num(r[k])) el.value = r[k]; }));
+    if ($('#md-from')) $('#md-from').textContent = lastHint(d).replace(/^ • /, '');
+  };
+  sel.onchange = () => { showNew(); if (isA && !doc && sel.value !== '__new') refill(latestA(sel.value)); };
+  showNew();
   const source = () => (sel.value === '__new' ? $('#md-src').value : sel.value).trim();
   $('#md-additem').onclick = () => {
     const n = $('#md-newitem').value.trim();
@@ -184,7 +236,8 @@ function docForm(kind, doc, period, main, app) {
     if (bad) return err(`ราคา "${bad.item}" ต้องเป็นตัวเลข`);
     if (!source()) return err(`กรุณาใส่ชื่อ${isA ? 'บริษัท' : 'แหล่ง'}`);
     const d = { kind, source: source(), period: $('#md-per').value, doc_no: $('#md-no').value.trim(), doc_date: isA ? $('#md-dd').value : $('#md-per').value, file_url: $('#md-url').value.trim(), note: $('#md-note').value.trim() };
-    if (doc) d.doc_id = doc.doc_id;
+    // แก้ชุดเดิมแต่เปลี่ยนเดือน/วันที่/แหล่ง = ชุดใหม่ — เดิมย้ายชุดเก่าไปทั้งชุด ทำให้เดือนเก่าไม่มีราคาเหลือ
+    if (doc && d.period === doc.period && d.source === doc.source) d.doc_id = doc.doc_id;
     busy(b);
     try {
       const r = await call('saveMatDoc', { doc: d, prices: Object.values(prices) });
@@ -284,7 +337,7 @@ function pipeForm(doc, month, main, app) {
   const rowHtml = (r, i) => `<tr data-r="${i}"><td><input class="inp" data-f="name" value="${esc(r.name)}" placeholder="ชื่อโรงงาน" style="min-width:190px;height:36px"><input class="inp" data-f="loc" value="${esc(r.loc)}" placeholder="ที่ตั้ง / กม. / พิกัด" style="min-width:190px;height:32px;margin-top:4px;font-size:12px"></td>
     ${['c2', 'c3'].map((k) => PIPE_DIA.map((x) => `<td><input class="inp num" data-k="${k}" data-d="${x}" value="${esc(v(r[k][x]))}" inputmode="decimal" style="width:84px;height:36px"></td>`).join('')).join('')}
     <td><button class="icon-btn sm" data-rm="${i}" aria-label="ลบโรงงาน">${icon('x', 14)}</button></td></tr>`;
-  modal(`${modalHead(doc ? 'แก้ไขราคาท่อ ' + doc.source : 'กรอกราคาท่อ คสล.', 'บาท/ม. • ไม่รวม VAT • ช่องว่าง = ไม่มีราคา • นำเข้าจากไฟล์ Excel / PDF (ที่มีตัวอักษร) ได้')}
+  modal(`${modalHead(doc ? 'แก้ไขราคาท่อ ' + doc.source : 'กรอกราคาท่อ คสล.', 'บาท/ม. • ไม่รวม VAT • ช่องว่าง = ไม่มีราคา • นำเข้าจากไฟล์ Excel / PDF (ที่มีตัวอักษร) ได้' + (doc ? ' • เปลี่ยนเดือน = บันทึกเป็นชุดใหม่ (ชุดเดิมยังอยู่)' : ''))}
     <div class="fgrid">
       <label class="f">แขวง *<select class="inp" id="pf-src">${us.map((s) => `<option ${s === f.source ? 'selected' : ''}>${esc(s)}</option>`).join('')}</select></label>
       <label class="f">เดือน *<input class="inp" type="month" id="pf-per" value="${esc(f.period)}"></label>
@@ -299,6 +352,7 @@ function pipeForm(doc, month, main, app) {
     <div class="dlg-foot">${doc ? '<button class="btn danger" id="pf-del" style="margin-right:auto">ลบชุดราคานี้</button>' : ''}<button class="btn" data-dismiss>ยกเลิก</button><button class="btn pri" id="pf-save">บันทึก</button></div>`, { wide: true });
   const err = (m) => ($('#pf-err').textContent = m);
   const sync = () => $$('#pf-rows tr').forEach((tr) => { const r = rows[tr.dataset.r]; $$('[data-f]', tr).forEach((el) => (r[el.dataset.f] = el.value.trim())); $$('[data-k]', tr).forEach((el) => (r[el.dataset.k][el.dataset.d] = el.value.replace(/,/g, '').trim())); });
+  libPicker($('#pf-url'));
   const draw = () => { $('#pf-rows').innerHTML = rows.map(rowHtml).join(''); on($('#pf-rows'), '[data-rm]', 'click', (e, b) => { sync(); rows.splice(Number(b.dataset.rm), 1); if (!rows.length) rows.push({ name: '', loc: '', c2: {}, c3: {} }); draw(); }); };
   draw();
   if (!doc) $('#pf-src').onchange = (e) => { f.source = e.target.value; rows = copy(latestOf(f.source)); if (!rows.length) rows.push({ name: '', loc: '', c2: {}, c3: {} }); draw(); const l = latestOf(f.source); $('#pf-msg').textContent = l ? `เริ่มจากราคาเดือน ${thMonth(l.period)} ของแขวงนี้ — แก้เฉพาะที่เปลี่ยน` : ''; };
@@ -337,7 +391,7 @@ function pipeForm(doc, month, main, app) {
     const names = rows.filter((r) => r.name).map((r) => r.name.trim()), dupName = names.find((n, i) => names.indexOf(n) !== i);
     if (dupName) return err(`ชื่อโรงงาน "${dupName}" ซ้ำกัน — รวมเป็นแถวเดียวหรือเติมชื่อให้ต่างกัน`);
     const d = { kind: 'pipe', source: $('#pf-src').value, period: $('#pf-per').value, doc_no: $('#pf-no').value.trim(), doc_date: '', file_url: $('#pf-url').value.trim(), note: $('#pf-note').value.trim() };
-    if (doc) d.doc_id = doc.doc_id;
+    if (doc && d.period === doc.period && d.source === doc.source) d.doc_id = doc.doc_id;   // เปลี่ยนเดือน/แขวง = ชุดใหม่ ชุดเดิมยังอยู่
     const b = e.currentTarget; busy(b);
     try {
       const res = await call('saveMatDoc', { doc: d, prices });
@@ -454,7 +508,7 @@ export function materialCatalog() {
   const ia = (n) => (items('asphalt').find((i) => i.name === n) || {}).unit || 'บาท/ตัน';
   const asph = docsOf('asphalt'), bo = bulkOnly();
   uniq(asph.map((d) => d.source)).forEach((s) => {
-    const d = asph.filter((x) => x.source === s && x.period <= month && monthsBack(x.period, month) <= 3).sort(by('period')).pop();
+    const d = asphaltDoc(asph, s, month);
     if (d) pricesOf(d.doc_id).forEach((r) => { add({ group: 'ยางแอสฟัลต์', item: r.item, src: srcLabel(s) + ' • ' + thMonth(d.period), price: r.price, unit: ia(r.item).replace('บาท/', '') }); if (!bo.has(r.item)) add({ group: 'ยางแอสฟัลต์', item: r.item, src: srcLabel(s) + ' • บรรจุภัณฑ์ • ' + thMonth(d.period), price: r.price2, unit: ia(r.item).replace('บาท/', '') }); });
   });
   const qd = docsOf('quarry');

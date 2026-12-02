@@ -11,6 +11,10 @@ export function toast(msg, kind = 'ok') {
   toastTimer = setTimeout(() => (el.className = 'toast'), kind === 'err' ? 5200 : 3200);
 }
 
+/* หน้าต่างที่เปิดจากลิงก์ (เช่น #/orders/new): ปิดแล้วคืนลิงก์เป็น #/orders — ไม่งั้นกดเมนูเดิมซ้ำจะไม่เปิดอีก */
+let routeModal = null, escKey = null;
+export const markRouteModal = (hash, base) => { routeModal = { hash, base }; };
+
 /** หน้าต่างลอย: คอมพิวเตอร์ = กลางจอ, มือถือ = เลื่อนขึ้นจากล่าง */
 export function modal(html, { wide = false, onMount } = {}) {
   const root = $('#modal-root');
@@ -18,8 +22,10 @@ export function modal(html, { wide = false, onMount } = {}) {
   const ov = root.firstElementChild;
   requestAnimationFrame(() => ov.classList.add('in'));
   ov.addEventListener('click', (e) => { if (e.target.dataset.close === '1' || e.target.closest('[data-dismiss]')) closeModal(); });
-  const esc_ = (e) => { if (e.key === 'Escape') closeModal(); };
-  document.addEventListener('keydown', esc_, { once: true });
+  // Esc ปิดได้เสมอ (เดิมใช้ once → กดปุ่มอื่นก่อน เช่น พิมพ์ในช่อง แล้ว Esc ใช้ไม่ได้)
+  if (escKey) document.removeEventListener('keydown', escKey);
+  escKey = (e) => { if (e.key === 'Escape') closeModal(); };
+  document.addEventListener('keydown', escKey);
   const dlg = ov.querySelector('.dialog');
   if (onMount) onMount(dlg);
   const first = dlg.querySelector('input,select,textarea,button:not([data-dismiss])');
@@ -27,10 +33,13 @@ export function modal(html, { wide = false, onMount } = {}) {
   return dlg;
 }
 export function closeModal() {
+  if (escKey) { document.removeEventListener('keydown', escKey); escKey = null; }
+  if (routeModal) { if (location.hash === routeModal.hash) history.replaceState(null, '', routeModal.base); routeModal = null; }
   const ov = $('#modal-root .overlay');
   if (!ov) return;
   ov.classList.remove('in');
-  setTimeout(() => { if ($('#modal-root')) $('#modal-root').innerHTML = ''; }, 220);
+  // ลบเฉพาะหน้าต่างที่ปิด — เดิมล้างทั้ง #modal-root ทำให้หน้าต่างใหม่ที่เพิ่งเปิดต่อกันหายไปด้วย
+  setTimeout(() => ov.remove(), 220);
 }
 
 export const modalHead = (title, sub = '') => `<div class="dlg-head"><div><h2>${esc(title)}</h2>${sub ? `<p class="muted">${esc(sub)}</p>` : ''}</div><button class="icon-btn" data-dismiss aria-label="ปิด">${icon('x')}</button></div>`;
