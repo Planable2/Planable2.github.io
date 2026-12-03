@@ -4,7 +4,7 @@ import { esc, $, $$, on, num, thDate, uniq, loadXLSX } from '../util.js';
 import { toast, icon, empty, modal, modalHead, closeModal } from '../ui.js';
 import { materialCatalog } from './prices.js';
 
-const SUBS = [['factor', 'คำนวณ Factor F'], ['op', 'ค่าดำเนินการและค่าเสื่อมราคา'], ['transport', 'ค่าขนส่ง']];
+const SUBS = [['factor', 'คำนวณ Factor F'], ['op', 'ค่าดำเนินการและค่าเสื่อมราคา'], ['transport', 'ค่าขนส่ง'], ['source', 'เทียบแหล่งวัสดุ']];
 const ui = S.ui.check || (S.ui.check = {
   sub: 'factor',
   ff: { adv: 15, ret: 0, vat: 7, rain: 0, road: '', bridge: '', building: '', extra: '', cmp: {} },
@@ -22,7 +22,7 @@ const amount = (v) => { const n = num(v); return isNaN(n) || n < 0 ? 0 : n; };
 export function view(main, arg, app) {
   if (SUBS.some((s) => s[0] === arg)) ui.sub = arg;
   main.innerHTML = `${tabs(ui.sub)}<div class="loading" style="min-height:30vh"><span class="spin"></span>กำลังโหลดตาราง…</div>`;
-  const draw = ui.sub === 'op' ? opView : ui.sub === 'transport' ? transportView : factorView;
+  const draw = ui.sub === 'op' ? opView : ui.sub === 'transport' ? transportView : ui.sub === 'source' ? (m) => import('./srccmp.js').then((x) => x.sourceView(m, tabs('source'))) : factorView;
   draw(main).catch((e) => { console.error(e); main.innerHTML = tabs(ui.sub) + empty('โหลดตารางไม่ได้: ' + e.message); });
 }
 

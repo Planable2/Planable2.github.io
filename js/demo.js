@@ -167,10 +167,34 @@ function seed() {
   pipe('แขวง 1', [['โรงหล่อท่อ หจก.โชคจรรคอนกรีต', 'ทล.101 กม.231+800 LT • ต.แม่จั๊วะ อ.เด่นชัย จ.แพร่ • 17.99375, 100.09818', [null, 611, 845, 1430, 2730, 3705], [null, 470, 650, 1100, 2100, 2850]],
     ['โรงหล่อท่อ หจก.โกศัยคอนกรีต', 'ทล.129 กม.2+100 LT • ต.นาจักร อ.เมือง จ.แพร่ • 18.120443, 100.15543', [null, 732, 1224, 2280, 3144, 5100], [null, 576, 972, 1800, 2520, 4080]]]);
   pipe('แขวง 3', [['โรงหล่อท่อ บจก.ทรัพย์แสงดาว', 'ทล.101 กม.357+755 RT • ต.ดู่ใต้ อ.เมือง จ.น่าน • 18.703817, 100.74942', [null, 900, 1350, 2450, 3500, 5600, 8500], [null, 780, 1180, 1950, 2750, 4500, 7200]]]);
+  // แหล่งวัสดุพร้อมพิกัด (ตัวอย่างจากตารางสรุปแหล่งวัสดุ สทล.2) — ตรวจแผน › เทียบแหล่งวัสดุ
+  const HIN = ['หิน 3/8"', 'หิน 1/2"', 'หิน 3/4"', 'หิน 1"', 'หินใหญ่', 'หินผสมคอนกรีต', 'หินคลุก', 'หินฝุ่น'];
+  const SAI = ['ทรายถมคันทาง (ไม่รวมค่าขุด)', 'ทรายรองพื้นใต้ผิวคอนกรีต (ไม่รวมค่าขุด)', 'ทรายผสมคอนกรีต (ไม่รวมค่าขุด)'];
+  const pr = (names, vals, unit) => JSON.stringify(names.map((item, i) => ({ item, price: vals[i], unit })).filter((r) => r.price));
+  const MatSources = [
+    ['หิน', 'โรงโม่หินศักดาพร', 'แพร่', 'แพร่', 'ทล. 11 กม. 413+415 LT 7.300 กม.', 'ต.แม่ปาน อ.ลอง จ.แพร่', 18.016558, 99.950672, pr(HIN, [320, 410, 410, 410, 410, 410, 260, 290], 'ลบ.ม.')],
+    ['หิน', 'โรงโม่หินแพร่วิศวกรรม', 'แพร่', 'แพร่', 'ทล. 1023 กม. 24+250 RT 14.000 กม.', 'ต.เวียงต้า อ.ลอง จ.แพร่', 18.239526, 100.004812, pr(HIN, [400, 480, 450, 450, 450, 450, 350, 420], 'ลบ.ม.')],
+    ['หิน', 'โรงโม่หินแพร่ศิลา', 'แพร่', 'แพร่', 'ทล. 101 กม. 280+900 RT 4.700 กม.', 'ต.ร้องกวาง อ.ร้องกวาง จ.แพร่', 18.337863, 100.346447, pr(HIN, [375, 450, 450, 450, 480, 0, 300, 375], 'ลบ.ม.')],
+    ['หิน', 'โรงโม่หิน ส. เต็งไตรรัตน์', 'น่านที่ 2', 'น่าน', 'ทล. 101 กม. 376+525 LT 2.300 กม.', 'ต.ผาสิงห์ อ.เมือง จ.น่าน', 18.823061, 100.735472, pr(HIN, [800, 840, 800, 800, 820, 0, 780, 840], 'ลบ.ม.')],
+    ['ทราย', 'ท่าทรายวินัย', 'แพร่', 'แพร่', 'ทล. 101 กม. 6+500 LT 2.800 กม.', 'ต.ทุ่งกวาว อ.เมือง จ.แพร่', 18.156255, 100.147466, pr(SAI, [250, 400, 400], 'ลบ.ม.')],
+    ['ทราย', 'ท่าทราย ส.น่านชลธาร', 'น่านที่ 1', 'น่าน', 'ทล. 1091 กม. 130+327 LT 0.100 กม.', 'ต.ห้วยแก้ว อ.เวียงสา จ.น่าน', 18.795988, 100.730016, pr(SAI, [650, 600, 800], 'ลบ.ม.')],
+    ['ดิน/ลูกรัง', 'บ่อนางคำ', 'แพร่', 'แพร่', 'ทล. 101 กม. 257+600 RT 1.000 กม.', 'ต.แม่หล่าย อ.เมือง จ.แพร่', 18.19729, 100.203462, pr(['ลูกรังรองพื้นทาง (ไม่รวมค่าขุด)', 'วัสดุคัดเลือก "ก" (ไม่รวมค่าขุด)', 'ดินถมคันทาง (ไม่รวมค่าขุด)'], [50, 40, 30], 'ลบ.ม.')],
+    ['ท่อ คสล.', 'โรงหล่อท่อ หจก. โกศัยคอนกรีต', '', 'แพร่', 'ทล.129 กม. 2+100 LT 0.300 กม.', 'ต.นาจักร อ.เมือง จ.แพร่', 18.120443, 100.15543, pr(DIA.slice(1, 6).map((x) => `ท่อ คสล. ชั้น 3 Ø${x} ม.`), [576, 972, 1800, 2520, 4080], 'ม.')],
+    ['ศาลากลาง', 'ศาลากลางจังหวัดแพร่ (ตัวอย่าง)', '', 'แพร่', '', 'อ.เมือง จ.แพร่', 18.1446, 100.1403, '[]', 'แพร่']
+  ].map((r, i) => ({ source_id: 'MS-' + pad(i + 1), kind: r[0], name: r[1], area: r[2], province: r[3], location: r[4], address: r[5], lat: r[6], lng: r[7], prices: r[8], price_date: d(-130), link: r[9] || '', note: '', active: true, updated_by: 'P06', updated_at: nowIso() }));
+  // บัญชีรายการวัสดุของราคาสืบ = หัวตารางในไฟล์ สทล.2 (link ว่าง = เทียบราคามติอัตโนมัติจากชื่อ)
+  const dig = (n) => [`${n} (รวมค่าขุด)`, `${n} (ไม่รวมค่าขุด)`];
+  const MatSourceItems = [
+    ['หิน', HIN.slice(0, 6).concat(['หินผสม AC', 'หินคลุก', 'หินฝุ่น'])],
+    ['ดิน/ลูกรัง', ['ลูกรังรองพื้นทาง', 'วัสดุคัดเลือก "ก"', 'วัสดุคัดเลือก "ข"', 'ดินถมคันทาง'].flatMap(dig)],
+    ['ทราย', ['ทรายถมคันทาง', 'ทรายรองพื้นใต้ผิวคอนกรีต', 'ทรายผสมคอนกรีต', 'ดินถมคันทาง'].flatMap(dig)],
+    ['ท่อ คสล.', ['2', '3'].flatMap((c) => DIA.map((x) => `ท่อ คสล. ชั้น ${c} Ø${x} ม.`))]
+  ].flatMap(([kind, names]) => names.map((name, i) => ({ kind, name, unit: kind === 'ท่อ คสล.' ? 'ม.' : 'ลบ.ม.', link: '', sort: i + 1, active: true })))
+    .map((x, i) => ({ item_id: 'SI-' + pad(i + 1), ...x, updated_by: 'P06', updated_at: nowIso() }));
   const Trips = [{ trip_id: 'TR-0001', date_from: d(1), date_to: d(2), title: 'ตรวจสอบแผนงานร่วมกับแขวง', place: 'แขวงทางหลวงน่านที่ 1', members: 'P03,P04', note: 'รถราชการ', created_by: 'P03', created_at: nowIso() }];
   const RefDocs = [['RD-0001', 'Factor F', 'ตาราง Factor F (ดอกเบี้ย 6%)', 'หนังสือกรมบัญชีกลาง ด่วนที่สุด ที่ กค 0433.2/ว 481 ลว. 26 มิ.ย. 2569', 'Factor F.pdf', 'pdf', 6580902], ['RD-0002', 'ตารางค่าขนส่ง', 'ตารางค่าขนส่งวัสดุก่อสร้าง รถ 6 ล้อ / 10 ล้อ / 10 ล้อพ่วง', 'ราคาน้ำมัน 15.00–50.99 บาท/ลิตร', 'ค่าขนส่ง 10 ล้อ.pdf', 'pdf', 734500], ['RD-0003', 'ตารางค่าดำเนินการและค่าเสื่อมราคา', 'ตารางค่าดำเนินการและค่าเสื่อมราคา', 'หนังสือกรมบัญชีกลาง ที่ กค 0433.2/ว 475', 'Operation.pdf', 'pdf', 8076659]]
     .map((r) => ({ ref_id: r[0], category: r[1], title: r[2], note: r[3], url: 'https://drive.google.com/', drive_file_id: 'demo', file_name: r[4], ext: r[5], size_bytes: r[6], created_by: 'P06', created_at: nowIso() }));
-  return { cfg, db: { RefDocs, Trips, Plans, Segments, StatusLog, Meetings, MeetingAttendees, Orders: OrdersRows, OrderAssignees, Files, Users, Fuel, Leaves, MatDocs, MatPrices }, sessions: {} };
+  return { cfg, db: { RefDocs, Trips, Plans, Segments, StatusLog, Meetings, MeetingAttendees, Orders: OrdersRows, OrderAssignees, Files, Users, Fuel, Leaves, MatDocs, MatPrices, MatSources, MatSourceItems }, sessions: {} };
 }
 
 let DB = null;
@@ -407,6 +431,79 @@ const ACTIONS = {
   },
   deleteRefDoc: (p) => { const D = db().db; D.RefDocs = (D.RefDocs || []).filter((x) => x.ref_id !== p.ref_id); persist(); return { ref_id: p.ref_id }; },
   deleteTrip: (p) => { const D = db().db; D.Trips = (D.Trips || []).filter((x) => x.trip_id !== p.trip_id); persist(); return { trip_id: p.trip_id }; },
+  saveMatSources: (p, u) => {
+    need(u, 'edit_price', 'บทบาทของคุณแก้ไขแหล่งวัสดุไม่ได้');
+    const D = db().db; D.MatSources = D.MatSources || [];
+    const KINDS = ['หิน', 'ดิน/ลูกรัง', 'ทราย', 'ท่อ คสล.', 'ยางแอสฟัลต์', 'ศาลากลาง', 'อื่นๆ'], has = (v) => v !== '' && v !== null && v !== undefined;
+    if (!(p.sources || []).length) throw new Error('ไม่มีแหล่งวัสดุที่จะบันทึก');
+    const out = (p.sources || []).map((x) => {
+      const s = Object.assign({}, x); s.kind = String(s.kind || '').trim(); s.name = String(s.name || '').replace(/\s+/g, ' ').trim();
+      if (!KINDS.includes(s.kind)) throw new Error('ประเภทแหล่งวัสดุไม่ถูกต้อง: ' + s.kind);
+      if (!s.name) throw new Error('กรุณาระบุชื่อแหล่งวัสดุ');
+      if (has(s.lat) !== has(s.lng)) throw new Error(`${s.name}: กรอกพิกัดให้ครบทั้งละติจูดและลองจิจูด`);
+      if (s.prices !== undefined && typeof s.prices !== 'string') s.prices = JSON.stringify(s.prices);
+      const old = s.source_id ? D.MatSources.find((y) => y.source_id === s.source_id) : D.MatSources.find((y) => y.kind === s.kind && y.name === s.name);
+      if (s.source_id && !old) throw new Error('ไม่พบแหล่งวัสดุ');
+      const clash = D.MatSources.find((y) => y.kind === s.kind && y.name === s.name);
+      if (clash && old && clash.source_id !== old.source_id) throw new Error(`มี "${s.name}" ในประเภท${s.kind}แล้ว`);
+      s.source_id = old ? old.source_id : nextId(D.MatSources, 'source_id', 'MS-');
+      if (p.replace_prices === false && old) delete s.prices;
+      ['lat', 'lng'].forEach((k) => { if (has(s[k])) s[k] = Number(s[k]); });
+      s.updated_by = u.user_id; s.updated_at = nowIso();
+      return upsert(D.MatSources, 'source_id', Object.assign({ area: '', province: '', location: '', address: '', lat: '', lng: '', prices: '[]', price_date: '', link: '', note: '', active: true }, old || {}, s));
+    });
+    const I = D.MatSourceItems = D.MatSourceItems || [];
+    // รายการใหม่แทรกต่อจากรายการก่อนหน้าในราคาของแหล่งนั้น (เหมือนหลังบ้าน)
+    const ord = {};
+    I.slice().sort((a, b) => (Number(a.sort) || 0) - (Number(b.sort) || 0)).forEach((i) => (ord[i.kind] = ord[i.kind] || []).push(i.name));
+    out.forEach((s) => {
+      let ps = []; try { ps = JSON.parse(s.prices || '[]'); } catch (e) {}
+      const o = ord[s.kind] = ord[s.kind] || []; let prev = null;
+      ps.forEach((x) => {
+        if (!o.includes(x.item)) { o.splice(prev === null ? 0 : o.indexOf(prev) + 1, 0, x.item); I.push({ item_id: nextId(I, 'item_id', 'SI-'), kind: s.kind, name: x.item, unit: x.unit || '', link: '', sort: 0, active: true, updated_by: u.user_id, updated_at: nowIso() }); }
+        prev = x.item;
+      });
+    });
+    I.forEach((i) => { if (ord[i.kind]) i.sort = ord[i.kind].indexOf(i.name) + 1; });
+    persist(); return { sources: out, items: I };
+  },
+  saveMatSourceItems: (p, u) => {
+    need(u, 'edit_price', 'บทบาทของคุณแก้ไขรายการวัสดุไม่ได้');
+    const D = db().db, I = D.MatSourceItems = D.MatSourceItems || [], renames = [];
+    if (!(p.items || []).length) throw new Error('ไม่มีรายการที่จะบันทึก');
+    (p.items || []).forEach((x) => {
+      const it = Object.assign({}, x); it.name = String(it.name || '').replace(/\s+/g, ' ').trim();
+      if (!it.name) throw new Error('กรุณาระบุชื่อรายการ');
+      const old = it.item_id ? I.find((i) => i.item_id === it.item_id) : I.find((i) => i.kind === it.kind && i.name === it.name);
+      if (it.item_id && !old) throw new Error('ไม่พบรายการ ' + it.item_id);
+      const clash = I.find((i) => i.kind === it.kind && i.name === it.name);
+      if (clash && (!old || clash.item_id !== old.item_id)) throw new Error(`มีรายการ "${it.name}" ในหมวด${it.kind}แล้ว`);
+      it.item_id = old ? old.item_id : nextId(I, 'item_id', 'SI-');
+      if (old && old.name !== it.name) renames.push([it.kind, old.name, it.name]);
+      upsert(I, 'item_id', Object.assign({ unit: '', link: '', sort: 0, active: true }, old || {}, it, { updated_by: u.user_id, updated_at: nowIso() }));
+    });
+    const sources = [];
+    (D.MatSources || []).forEach((s) => {
+      let ps = []; try { ps = JSON.parse(s.prices || '[]'); } catch (e) {}
+      let hit = false; ps.forEach((x) => renames.forEach((r) => { if (r[0] === s.kind && x.item === r[1]) { x.item = r[2]; hit = true; } }));
+      if (hit) { s.prices = JSON.stringify(ps); sources.push(s); }
+    });
+    persist(); return { items: I, sources };
+  },
+  deleteMatSourceItem: (p, u) => {
+    need(u, 'edit_price', 'บทบาทของคุณแก้ไขรายการวัสดุไม่ได้');
+    const D = db().db, I = D.MatSourceItems || [], it = I.find((i) => i.item_id === p.item_id);
+    if (!it) throw new Error('ไม่พบรายการ');
+    const ps = (s) => { try { return JSON.parse(s.prices || '[]'); } catch (e) { return []; } };
+    const used = (D.MatSources || []).filter((s) => s.kind === it.kind && ps(s).some((x) => x.item === it.name));
+    if (used.length && !p.purge) throw new Error(`"${it.name}" มีราคาอยู่ใน ${used.length} แหล่ง — ปิดใช้แทน หรือเลือกลบราคานี้ออกจากทุกแหล่งด้วย`);
+    used.forEach((s) => (s.prices = JSON.stringify(ps(s).filter((x) => x.item !== it.name))));
+    D.MatSourceItems = I.filter((i) => i !== it); persist(); return { item_id: it.item_id, sources: used };
+  },
+  deleteMatSource: (p, u) => {
+    need(u, 'edit_price', 'บทบาทของคุณแก้ไขแหล่งวัสดุไม่ได้');
+    const D = db().db; D.MatSources = (D.MatSources || []).filter((x) => x.source_id !== p.source_id); persist(); return { source_id: p.source_id };
+  },
   deleteMatDoc: (p, u) => {
     need(u, 'edit_price', 'บทบาทของคุณกรอกราคาวัสดุไม่ได้');
     const D = db().db, x = D.MatDocs.find((y) => y.doc_id === p.doc_id);

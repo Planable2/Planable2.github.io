@@ -299,6 +299,50 @@ details.card > summary { cursor: pointer; list-style: revert; }
   .trm-row .trm-no { display: none; }
 }
 
+/* ---------- ตรวจแผน: เทียบแหล่งวัสดุ ---------- */
+.sc-list { display: flex; flex-direction: column; gap: 8px; }
+.sc-row { display: grid; grid-template-columns: 26px minmax(0, 2.4fr) minmax(86px, .9fr) minmax(80px, .8fr) minmax(80px, .8fr) minmax(120px, 1fr) auto; grid-template-areas: "no name dist price cost site act"; gap: 6px 12px; align-items: center; padding: 10px 12px; border: 1px solid var(--line2); border-radius: 18px; background: var(--card); }
+.sc-row.best { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; }
+.sc-no { grid-area: no; font-family: var(--head); color: var(--muted); text-align: center; }
+.sc-name { grid-area: name; display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.sc-name .faint, .sc-name .small { overflow: hidden; text-overflow: ellipsis; }
+.sc-f { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.sc-f > span { font-size: 11px; color: var(--muted); white-space: nowrap; }
+.sc-f b.num { font-size: 15px; font-variant-numeric: tabular-nums; }
+.sc-p { grid-area: price; } .sc-c { grid-area: cost; } .sc-d { grid-area: dist; }
+.sc-km { display: flex; flex-direction: column; align-items: flex-start; border: 1px solid var(--line2); background: var(--soft); border-radius: 12px; padding: 3px 9px; cursor: pointer; font: inherit; font-size: 12px; color: inherit; text-align: left; }
+.sc-km { align-self: flex-start; } .sc-km b { font-size: 15px; font-variant-numeric: tabular-nums; } .sc-km > span { font-size: 10.5px; color: var(--muted); white-space: nowrap; } .sc-km > span.v { font-size: 12px; color: inherit; }
+.sc-site { grid-area: site; display: flex; flex-direction: column; align-items: flex-end; background: var(--panel); color: #fff; border-radius: 14px; padding: 6px 12px; }
+.sc-site span, .sc-site small { font-size: 11px; color: rgba(255, 255, 255, .72); } .sc-site b { font-family: var(--head); font-size: 19px; font-weight: 500; font-variant-numeric: tabular-nums; line-height: 1.15; }
+.sc-row.best .sc-site { background: var(--accent); }
+.sc-act { grid-area: act; display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
+.sc-act .chip { height: 28px; gap: 4px; }
+.sc-sum { display: flex; flex-direction: column; gap: 8px; }
+@media (max-width: 1100px) {
+  .sc-row { grid-template-columns: 22px repeat(3, minmax(0, 1fr)); grid-template-areas: "no name name name" "no dist price cost" "no site site site" "no act act act"; }
+  .sc-site { flex-direction: row; justify-content: space-between; align-items: center; gap: 8px; }
+  .sc-act { justify-content: flex-start; }
+}
+@media (max-width: 560px) {
+  .sc-row { grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-areas: "name name name" "dist price cost" "site site site" "act act act"; padding: 10px; }
+  .sc-no { display: none; }
+}
+
+/* ---------- ราคาวัสดุ › ราคาสืบจากแหล่ง (ตารางแบบ สทล.2) ---------- */
+.svtbl td, .svtbl th { padding: 7px 8px; }
+.svtbl th.c, .svtbl td.c { text-align: center; }
+.svtbl .sv-first { position: sticky; left: 0; z-index: 1; background: var(--card); min-width: 210px; max-width: 290px; white-space: normal; box-shadow: 8px 0 10px -8px rgba(0, 0, 0, .12); }
+.svtbl th.sv-first { background: var(--soft); }
+.svtbl .gsep { border-left: 2px solid var(--line); }
+.svtbl tr.sv-grp td { background: var(--soft); font-weight: 600; padding-top: 10px; }
+.svtbl tr.sv-meet td { background: var(--gold-soft); color: var(--gold-ink); }
+.svtbl tr.sv-closed td:not(.sv-first) { opacity: .5; }
+.svtbl input.inp { width: 84px; height: 32px; padding: 0 6px; text-align: right; font-size: 14px; }
+.svtbl .sv-l { font-size: 10px; font-weight: 500; color: var(--gold-ink); background: var(--gold-soft); border-radius: 6px; padding: 0 5px; }
+.sv-nm { border: 0; background: none; padding: 0; font: inherit; font-weight: 700; color: var(--ink); text-align: left; cursor: pointer; }
+.sv-nm:hover { color: var(--accent); text-decoration: underline; }
+@media (max-width: 560px) { .svtbl .sv-first { min-width: 150px; max-width: 180px; } }
+
 /* ---------- มือถือ: กระชับขึ้น (ตัวอักษรช่องกรอกคง 14–16px กัน iOS ซูม) ---------- */
 @media (max-width: 860px) {
   html, body { font-size: 14px; }

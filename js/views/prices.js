@@ -5,7 +5,7 @@ import { esc, $, $$, on, iso, today, thDate, truthy, by, uniq, loadXLSX } from '
 import { modal, modalHead, closeModal, toast, busy, icon, empty } from '../ui.js';
 import { fuel } from './misc.js';
 
-const SUBS = [['fuel', 'น้ำมัน'], ['asphalt', 'ยางแอสฟัลต์'], ['quarry', 'วัสดุจากแหล่ง'], ['concrete', 'คอนกรีต / ปูนซีเมนต์'], ['steel', 'เหล็กเส้น'], ['pipe', 'ท่อ คสล.']];
+const SUBS = [['fuel', 'น้ำมัน'], ['asphalt', 'ยางแอสฟัลต์'], ['quarry', 'วัสดุจากแหล่ง'], ['survey', 'ราคาสืบจากแหล่ง'], ['concrete', 'คอนกรีต / ปูนซีเมนต์'], ['steel', 'เหล็กเส้น'], ['pipe', 'ท่อ คสล.']];
 const srcLabel = (s) => (s === 'พาณิชย์' ? 'พาณิชย์ (กรุงเทพฯ)' : s);
 const AUTO = ['พาณิชย์', 'พาณิชย์จังหวัด'];   // GitHub Action ดึงให้ — แก้ในเว็บไม่ได้
 const ui = S.ui.prices || (S.ui.prices = { sub: 'fuel', month: '', date: '', cmonth: '' });
@@ -66,6 +66,7 @@ export function view(main, arg, app) {
   if (ui.sub === 'fuel') return fuel(main, head);
   if (ui.sub === 'asphalt') return asphalt(main, app, head);
   if (ui.sub === 'quarry') return quarry(main, app, head);
+  if (ui.sub === 'survey') return import('./srcprice.js').then((m) => m.surveyView(main, head)).catch((e) => (main.innerHTML = head + empty('เปิดหน้าไม่ได้: ' + esc(e.message))));
   if (ui.sub === 'steel') return steel(main, app, head);
   if (ui.sub === 'pipe') return pipe(main, app, head);
   return concrete(main, app, head);
@@ -123,8 +124,8 @@ function quarry(main, app, head) {
     const areas = uniq(provs.concat(Object.values(p).flatMap((o) => Object.keys(o)))).filter((a) => Object.values(p).some((o) => num(o[a])));
     const names = uniq(items('quarry').map((i) => i.name).concat(Object.keys(p))).filter((n) => p[n] && normName(n) !== normName(MIX_NAME));
     const mix = areas.map((a) => mixPrice(p, a)), at_ = names.findIndex((n) => normName(n) === normName('หินผสมคอนกรีต'));
-    const mixRow = mix.some((x) => x !== null) ? `<tr class="mixrow"><td style="padding-left:18px;white-space:nowrap"><b>${MIX_NAME}</b> <span class="faint small">บาท/ลบ.ม.</span> <span class="tag" data-tip="คำนวณอัตโนมัติ|หินฝุ่น × 0.40|หิน 3/8&quot; × 0.30|หิน 1/2&quot; × 0.20|หิน 3/4&quot; × 0.10">คำนวณ</span></td>${mix.map((x) => cell(x, lowest(mix))).join('')}</tr>` : '';
-    const rowOf = (n) => { const low = lowest(areas.map((a) => p[n][a])); return `<tr><td style="padding-left:18px;white-space:nowrap"><b>${esc(n)}</b> <span class="faint small">${esc(unit(n))}</span></td>${areas.map((a) => cell(p[n][a], low)).join('')}</tr>`; };
+    const mixRow = mix.some((x) => x !== null) ? `<tr class="mixrow"><td style="padding-left:18px;white-space:nowrap"><b>${MIX_NAME}</b> <span class="faint small">บาท/ลบ.ม.</span> <span class="tag" data-tip="คำนวณอัตโนมัติ|หินฝุ่น × 0.40|หิน 3/8&quot; × 0.30|หิน 1/2&quot; × 0.20|หิน 3/4&quot; × 0.10">คำนวณ</span></td>${mix.map((x, i) => withRaw(cell(x, lowest(mix)), MIX_NAME, areas[i])).join('')}</tr>` : '';
+    const rowOf = (n) => { const low = lowest(areas.map((a) => p[n][a])); return `<tr><td style="padding-left:18px;white-space:nowrap"><b>${esc(n)}</b> <span class="faint small">${esc(unit(n))}</span></td>${areas.map((a) => withRaw(cell(p[n][a], low), n, a)).join('')}</tr>`; };
     const bodyRows = names.map(rowOf); bodyRows.splice(at_ >= 0 ? at_ + 1 : bodyRows.length, 0, mixRow);
     return `<section class="card flush scroll-x">
       <div class="row wrap" style="padding:14px 18px 6px"><span class="grow"><b>${esc(d.source)}</b> • ราคาที่ออกเมื่อ ${thDate(d.period)}${fileLink(d)}${d.doc_no || d.note ? `<br><span class="faint small">${esc([d.doc_no, d.note].filter(Boolean).join(' • '))}</span>` : ''}</span>${edit ? `<button class="btn sm" data-ed="${esc(d.doc_id)}">แก้ไข</button>` : ''}</div>
@@ -133,7 +134,8 @@ function quarry(main, app, head) {
   };
   const issued = all.slice().sort(by('period')).reverse();
   main.innerHTML = `${head}
-  <div class="page-head"><div class="t"><h1>ราคาวัสดุจากแหล่ง</h1><span class="muted small">ใช้ราคาที่ออกล่าสุด ณ วันที่เลือก • <b style="color:#0058B0">สีน้ำเงิน</b> = ถูกสุดในแถว • หินผสมแอสฟัลต์ = หินฝุ่น×0.40 + หิน 3/8"×0.30 + หิน 1/2"×0.20 + หิน 3/4"×0.10 (คำนวณอัตโนมัติ)</span></div>
+  <div class="page-head"><div class="t"><h1>ราคาวัสดุจากแหล่ง</h1><span class="muted small">ราคามติที่ประชุม • ใช้ราคาที่ออกล่าสุด ณ วันที่เลือก • <b style="color:#0058B0">สีน้ำเงิน</b> = ถูกสุดในแถว • หินผสมแอสฟัลต์ = หินฝุ่น×0.40 + หิน 3/8"×0.30 + หิน 1/2"×0.20 + หิน 3/4"×0.10 (คำนวณอัตโนมัติ)${rawLoaded() ? ' • ตัวเลขเล็กใต้ราคา = ช่วงราคาสืบจากแหล่งในจังหวัดนั้น (ต่ำสุด–สูงสุด)' : ''}</span></div>
+    <a class="btn" href="#/prices/survey">ราคาสืบจากแหล่ง</a>
     <label class="f" style="flex:0 0 170px">ราคา ณ วันที่<input class="inp" type="date" id="pq-d" value="${esc(at)}"></label>
     ${edit ? `<button class="btn pri" id="pq-add">${icon('plus', 16)}ออกราคาใหม่</button>` : ''}</div>
   ${blocks.length ? blocks.map(table).join('') : empty(all.length ? 'ยังไม่มีราคาที่ออกก่อนวันที่นี้' : 'ยังไม่มีราคา — กด "ออกราคาใหม่" เพื่อกรอกจากบันทึก สทล.2')}
@@ -142,6 +144,63 @@ function quarry(main, app, head) {
   on(main, '[data-go]', 'click', (e, b) => { ui.date = b.dataset.go; view(main, '', app); });
   if ($('#pq-add')) $('#pq-add').onclick = () => docForm('quarry', null, at, main, app);
   on(main, '[data-ed]', 'click', (e, b) => docForm('quarry', S.db.MatDocs.find((d) => d.doc_id === b.dataset.ed), at, main, app));
+}
+
+/* ---------- ราคาสืบจากแหล่ง (ตาราง mat_sources) ↔ ราคามติ (วัสดุจากแหล่ง) ---------- */
+/** หมวดที่มีราคาสืบของตัวเอง (ศาลากลาง / โรงงานยาง ใช้ราคาจากหน้าอื่น) */
+export const SRC_KINDS = ['หิน', 'ดิน/ลูกรัง', 'ทราย', 'ท่อ คสล.'];
+export const srcPrices = (s) => { try { const a = JSON.parse(s.prices || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; } };
+/** รายการวัสดุของหมวด: บัญชีรายการ (เรียงตามลำดับ) + ชื่อที่มีราคาในแหล่งแต่ยังไม่อยู่ในบัญชี (extra) */
+export function srcItems(kind) {
+  const master = (S.db.MatSourceItems || []).filter((i) => i.kind === kind).sort((a, b) => (Number(a.sort) || 0) - (Number(b.sort) || 0));
+  const have = new Set(master.map((i) => i.name)), extra = [];
+  (S.db.MatSources || []).filter((s) => s.kind === kind).forEach((s) => srcPrices(s).forEach((p) => { if (!have.has(p.item)) { have.add(p.item); extra.push({ kind, name: p.item, unit: p.unit || '', link: '', active: true, extra: true }); } }));
+  if (kind === 'ท่อ คสล.') extra.sort((a, b) => natural(a.name, b.name));   // ชั้น 2 Ø0.30 … ชั้น 3 Ø1.50 (แหล่งแรกอาจไม่มีบางขนาด)
+  return master.map((i) => ({ ...i, active: i.active !== false && i.active !== 'false' })).concat(extra);
+}
+/** ชื่อรายการราคามติที่ใช้ได้ (ตั้งค่า › รายการวัสดุ หมวด quarry + หินผสมแอสฟัลต์ที่คำนวณ) */
+export const meetNames = () => uniq(items('quarry').map((i) => i.name).concat([MIX_NAME]));
+const ALIAS = { 'หินผสม AC': MIX_NAME, 'ลูกรังรองพื้นทาง': 'วัสดุลูกรัง', 'ดินถมคันทาง': 'ดินถม', 'ทรายถมคันทาง': 'ทรายถม' };
+/** รายการสืบ → ชื่อรายการราคามติ • link '-' = ไม่เทียบ • ว่าง = เดาจากชื่อ (ตัด "(รวม/ไม่รวมค่าขุด)" ออก) */
+export function meetLink(it, auto) {
+  const l = String(it.link || '').trim();
+  if (l === '-') return '';
+  if (l && !auto) return l;
+  if (it.kind === 'ท่อ คสล.') return '';
+  const base = String(it.name).replace(/\s*\((ไม่)?รวมค่าขุด\)\s*$/, '').trim(), want = ALIAS[base] || base;
+  return meetNames().find((n) => normName(n) === normName(want)) || '';
+}
+/** จังหวัดของแหล่ง: จากที่อยู่ (จ.) หรือชื่อแขวง เช่น "น่านที่ 1" → น่าน */
+export const srcProvince = (s) => s.province || provinces().find((p) => String(s.area || '').startsWith(p)) || '';
+/** ราคามติล่าสุด ณ วันที่ at: { normName(รายการ): { จังหวัด: { price, src, date } } } */
+export function meetingPrices(at) {
+  const all = docsOf('quarry'), out = {}, d0 = at || iso(today());
+  uniq(all.map((d) => d.source).sort()).forEach((s) => {
+    const d = all.filter((x) => x.source === s && x.period <= d0).sort(by('period')).pop(); if (!d) return;
+    const p = {}; pricesOf(d.doc_id).forEach((r) => ((p[r.item] = p[r.item] || {})[r.area] = r.price));
+    const put = (n, a, v) => { if (!num(v)) return; const o = out[normName(n)] || (out[normName(n)] = {}); if (!o[a]) o[a] = { price: Number(v), src: s, date: d.period }; };
+    Object.keys(p).forEach((n) => Object.keys(p[n]).forEach((a) => put(n, a, p[n][a])));
+    uniq(Object.values(p).flatMap((o) => Object.keys(o))).forEach((a) => put(MIX_NAME, a, mixPrice(p, a)));
+  });
+  return out;
+}
+const rawLoaded = () => (S.db.MatSources || []).some((s) => SRC_KINDS.includes(s.kind) && srcPrices(s).length);
+/** ช่วงราคาสืบ (แหล่งที่เปิดอยู่) ของรายการราคามติ n ในจังหวัด a → ต่อท้ายช่องในตารางราคามติ */
+function withRaw(td, n, a) {
+  if (!rawLoaded()) return td;
+  const vals = [];
+  SRC_KINDS.forEach((k) => {
+    const its = srcItems(k).filter((i) => i.active && normName(meetLink(i)) === normName(n)); if (!its.length) return;
+    const names = new Set(its.map((i) => i.name));
+    // แหล่งละ 1 ราคา: มีทั้ง "รวมค่าขุด" และ "ไม่รวมค่าขุด" → ใช้แบบรวมค่าขุด
+    (S.db.MatSources || []).filter((s) => s.kind === k && s.active !== false && srcProvince(s) === a).forEach((s) => {
+      const ps = srcPrices(s).filter((p) => names.has(p.item) && num(p.price) && Number(p.price) > 0);
+      const p = ps.find((x) => !/ไม่รวมค่าขุด/.test(x.item)) || ps[0]; if (p) vals.push(Number(p.price));
+    });
+  });
+  if (!vals.length) return td;
+  const lo = Math.min(...vals), hi = Math.max(...vals), f0 = (v) => v.toLocaleString('en-US', { maximumFractionDigits: 2 });
+  return td.replace(/<\/td>$/, `<br><a class="faint small" href="#/prices/survey" style="font-weight:400;color:var(--muted);text-decoration:none" title="ราคาสืบจากแหล่งใน จ.${esc(a)} (${vals.length} แหล่ง) — กดเพื่อดูตาราง">สืบ ${f0(lo)}${hi !== lo ? '–' + f0(hi) : ''}</a></td>`);
 }
 
 /* ---------- คอนกรีตผสมเสร็จ / ปูนซีเมนต์: พาณิชย์จังหวัด (อัตโนมัติ) • แต่ละจังหวัดใช้เดือนล่าสุดที่ประกาศ ---------- */
@@ -319,10 +378,12 @@ function pipe(main, app, head) {
   main.innerHTML = `${head}
   <div class="page-head"><div class="t"><h1>ราคาท่อ คสล. • ${thMonth(cur)}</h1><span class="muted small">ราคา ณ โรงงานในพื้นที่แต่ละแขวง • บาท/ม. • ไม่รวม VAT ไม่รวมค่าขนส่ง • แต่ละแขวงใช้เดือนล่าสุดที่กรอก • <b style="color:#0058B0">สีน้ำเงิน</b> = ถูกสุดในแขวง</span></div>
     <label class="f" style="flex:0 0 170px">เดือน<input class="inp" type="month" id="pp-m" value="${esc(cur)}"></label>
+    ${(S.db.MatSources || []).some((s) => s.kind === 'ท่อ คสล.') ? '<a class="btn" href="#/prices/survey" id="pp-raw">ราคาสืบจากโรงท่อ</a>' : ''}
     ${edit ? `<button class="btn pri" id="pp-add">${icon('plus', 16)}กรอกราคาท่อ</button>` : ''}</div>
   ${blocks.length ? blocks.map(card).join('') : empty('ยังไม่มีราคาท่อ — กด "กรอกราคาท่อ" แล้วกรอกเอง หรือนำเข้าจากไฟล์ Excel')}`;
   $('#pp-m').onchange = (e) => { if (e.target.value) { ui.pmonth = e.target.value; view(main, '', app); } };
   if ($('#pp-add')) $('#pp-add').onclick = () => pipeForm(null, cur, main, app);
+  if ($('#pp-raw')) $('#pp-raw').onclick = () => (S.ui.survey = Object.assign(S.ui.survey || {}, { kind: 'ท่อ คสล.', area: '' }));
   on(main, '[data-pe]', 'click', (e, b) => pipeForm(S.db.MatDocs.find((d) => d.doc_id === b.dataset.pe), cur, main, app));
 }
 
@@ -528,6 +589,11 @@ export function materialCatalog() {
   uniq(pd.map((d) => d.source)).forEach((s) => {
     const d = pd.filter((x) => x.source === s && x.period <= month).sort(by('period')).pop(); if (!d) return;
     pipeData(d).forEach((f) => PIPE_DIA.forEach((x) => { add({ group: 'ท่อ คสล.', item: `ท่อ คสล. ชั้น 2 Ø${x} ม.`, src: `${s} • ${f.name}`, price: f.c2[x], unit: 'ม.' }); add({ group: 'ท่อ คสล.', item: `ท่อ คสล. ชั้น 3 Ø${x} ม.`, src: `${s} • ${f.name}`, price: f.c3[x], unit: 'ม.' }); }));
+  });
+  // แหล่งวัสดุพร้อมพิกัด (ตรวจแผน › เทียบแหล่งวัสดุ) — ราคาที่แหล่งแต่ละแห่ง • ศาลากลาง/โรงงานยางใช้ราคาด้านบนอยู่แล้ว
+  (S.db.MatSources || []).filter((s) => s.active !== false).forEach((s) => {
+    let ps = []; try { ps = JSON.parse(s.prices || '[]'); } catch (e) { ps = []; }
+    (Array.isArray(ps) ? ps : []).forEach((p) => Number(p.price) > 0 && add({ group: 'แหล่งวัสดุ • ' + s.kind, item: p.item, src: s.name, price: p.price, unit: p.unit || '' }));
   });
   return out;
 }
