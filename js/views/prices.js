@@ -60,11 +60,14 @@ function libPicker(input) {
 }
 const shortConcrete = (n) => n.replace(/^คอนกรีตผสมเสร็จ\s*/, '').replace(/รูปลูกบาศก์\s*/, 'ลูกบาศก์ ').replace(/\s*และรูปทรงกระบอก\s*/, ' / ทรงกระบอก ').replace(/กก\.\/ตร\.ซม\./g, 'ksc');
 
+/** ยางแอสฟัลต์มี 2 หน้า: ตารางราคา • เทียบระยะทาง (ราคา + ค่าขนส่งจากโรงงานยางถึงหน้างาน) */
+export const asphaltTabs = (cur) => `<div class="seg-ctl" style="align-self:flex-start">${[['asphalt', 'ตารางราคา'], ['asphalt-km', 'เทียบระยะทาง / ค่าขนส่ง']].map(([k, l]) => `<a href="#/prices/${k}" class="${k === cur ? 'on' : ''}">${l}</a>`).join('')}</div>`;
 export function view(main, arg, app) {
-  if (SUBS.some((s) => s[0] === arg)) ui.sub = arg;
+  if (arg === 'asphalt-km') { ui.sub = 'asphalt'; ui.akm = true; } else if (SUBS.some((s) => s[0] === arg)) { ui.sub = arg; if (arg === 'asphalt') ui.akm = false; }
   const head = tabs(ui.sub);
   if (ui.sub === 'fuel') return fuel(main, head);
-  if (ui.sub === 'asphalt') return asphalt(main, app, head);
+  if (ui.sub === 'asphalt' && ui.akm) return import('./asphaltkm.js').then((m) => m.asphaltKmView(main, head + asphaltTabs('asphalt-km'))).catch((e) => (main.innerHTML = head + empty('เปิดหน้าไม่ได้: ' + esc(e.message))));
+  if (ui.sub === 'asphalt') return asphalt(main, app, head + asphaltTabs('asphalt'));
   if (ui.sub === 'quarry') return quarry(main, app, head);
   if (ui.sub === 'survey') return import('./srcprice.js').then((m) => m.surveyView(main, head)).catch((e) => (main.innerHTML = head + empty('เปิดหน้าไม่ได้: ' + esc(e.message))));
   if (ui.sub === 'steel') return steel(main, app, head);
@@ -87,12 +90,14 @@ function asphalt(main, app, head) {
   cols.forEach((c) => { c.p = {}; pricesOf(c.d.doc_id).forEach((r) => (c.p[r.item] = r)); c.two = Object.values(c.p).some((r) => num(r.price2) && !bo.has(r.item)); });
   const names = uniq(items('asphalt').map((i) => i.name).concat(cols.flatMap((c) => Object.keys(c.p)))).filter((n) => cols.some((c) => c.p[n]));
   const edit = can('edit_price');
+  COPY.asph = { wide: () => [['ชนิดยาง'].concat(cols.flatMap((c) => [srcLabel(c.s) + ' Bulk (บาท/ตัน)'].concat(c.two ? [srcLabel(c.s) + ' บรรจุภัณฑ์'] : [])))]
+    .concat(names.map((n) => [n].concat(cols.flatMap((c) => { const r = c.p[n] || {}; return [r2(r.price)].concat(c.two ? [bo.has(n) ? '' : r2(r.price2)] : []); })))) };
   main.innerHTML = `${head}
   <div class="page-head"><div class="t"><h1>ราคายางแอสฟัลต์ • ${thMonth(cur)}</h1><span class="muted small">Bulk = บาท/ตัน • ไม่รวม VAT • พาณิชย์ (กรุงเทพฯ) ดึงอัตโนมัติ และประกาศย้อนหลัง 1 เดือน: เดือน ${thMonth(cur)} ใช้ราคาประกาศเดือน ${thMonth(priceMonth('พาณิชย์', cur))} • <b style="color:#0058B0">สีน้ำเงิน</b> = ถูกสุดในแถว</span></div>
     <label class="f" style="flex:0 0 170px">เดือน<input class="inp" type="month" id="pa-m" value="${esc(cur)}"></label>
     ${edit ? `<button class="btn pri" id="pa-add">${icon('plus', 16)}กรอกราคาจากใบสืบ</button>` : ''}</div>
   ${cols.some((c) => c.s === 'พาณิชย์') ? '' : `<div class="note grey">ยังไม่มีราคาพาณิชย์ (กรุงเทพฯ) ประกาศเดือน ${thMonth(priceMonth('พาณิชย์', cur))} ในระบบ — ${priceMonth('พาณิชย์', cur) >= addMonths(thisMonth, -1) ? 'พาณิชย์มักลงราคาเดือนก่อนช่วงต้นเดือน ระบบดึงให้อัตโนมัติทุกเช้า' : 'สั่งดึงย้อนหลังได้ที่ GitHub › Actions › material-price › Run workflow (ใส่จำนวนเดือน เช่น 24)'}</div>`}
-  ${names.length ? `<section class="card flush scroll-x"><table class="tbl"><thead>
+  ${names.length ? `<section class="card flush scroll-x"><div class="row" style="padding:10px 18px 0">${copyBtns('asph')}</div><table class="tbl"><thead>
     <tr><th style="padding-left:18px">ชนิดยาง</th>${cols.map((c) => `<th class="r" colspan="${c.two ? 2 : 1}"><b>${esc(srcLabel(c.s))}</b>${fileLink(c.d)}${edit && !AUTO.includes(c.s) ? (c.carried ? ` <button class="chip" style="height:26px" data-cp="${esc(c.d.doc_id)}" title="สร้างใบสืบเดือน ${esc(thMonth(cur))} โดยเริ่มจากราคาเดือน ${esc(thMonth(c.d.period))} (ราคาเดือนเดิมยังอยู่)">${icon('plus', 13)}กรอกเดือนนี้</button>` : ` <button class="chip" style="height:26px" data-ed="${esc(c.d.doc_id)}">แก้ไข</button>`) : ''}<br><span class="faint">${c.carried ? 'ใช้ราคา ' : LAG[c.s] ? 'ราคาประกาศ ' : ''}${thMonth(c.d.period)}${c.d.doc_no ? ' • ' + esc(c.d.doc_no) : ''}</span></th>`).join('')}</tr>
     <tr><th></th>${cols.map((c) => (c.two ? '<th class="r faint">Bulk</th><th class="r faint">บรรจุภัณฑ์</th>' : '<th class="r faint">Bulk</th>')).join('')}</tr></thead>
     <tbody>${names.map((n) => { const low = lowest(cols.map((c) => c.p[n] && c.p[n].price)); return `<tr><td style="padding-left:18px;white-space:nowrap"><b>${esc(n)}</b></td>${cols.map((c) => { const r = c.p[n] || {}; return cell(r.price, low) + (c.two ? `<td class="r num">${bo.has(n) ? '' : fmt(r.price2)}</td>` : ''); }).join('')}</tr>`; }).join('')}</tbody></table></section>
@@ -104,6 +109,7 @@ function asphalt(main, app, head) {
   if ($('#pa-add')) $('#pa-add').onclick = () => docForm('asphalt', null, cur, main, app);
   on(main, '[data-ed]', 'click', (e, b) => docForm('asphalt', S.db.MatDocs.find((d) => d.doc_id === b.dataset.ed), cur, main, app));
   on(main, '[data-cp]', 'click', (e, b) => docForm('asphalt', null, cur, main, app, S.db.MatDocs.find((d) => d.doc_id === b.dataset.cp)));
+  bindTables(main, [], () => view(main, '', app));
 }
 
 /* ---------- วัสดุจากแหล่ง: ใช้ราคาที่ออกล่าสุด ณ วันที่เลือก ---------- */
@@ -121,14 +127,16 @@ function quarry(main, app, head) {
   const unit = (n) => (items('quarry').find((i) => i.name === n) || {}).unit || '';
   const table = (d) => {
     const p = {}; pricesOf(d.doc_id).forEach((r) => ((p[r.item] = p[r.item] || {})[r.area] = r.price));
-    const areas = uniq(provs.concat(Object.values(p).flatMap((o) => Object.keys(o)))).filter((a) => Object.values(p).some((o) => num(o[a])));
-    const names = uniq(items('quarry').map((i) => i.name).concat(Object.keys(p))).filter((n) => p[n] && normName(n) !== normName(MIX_NAME));
-    const mix = areas.map((a) => mixPrice(p, a)), at_ = names.findIndex((n) => normName(n) === normName('หินผสมคอนกรีต'));
-    const mixRow = mix.some((x) => x !== null) ? `<tr class="mixrow"><td style="padding-left:18px;white-space:nowrap"><b>${MIX_NAME}</b> <span class="faint small">บาท/ลบ.ม.</span> <span class="tag" data-tip="คำนวณอัตโนมัติ|หินฝุ่น × 0.40|หิน 3/8&quot; × 0.30|หิน 1/2&quot; × 0.20|หิน 3/4&quot; × 0.10">คำนวณ</span></td>${mix.map((x, i) => withRaw(cell(x, lowest(mix)), MIX_NAME, areas[i])).join('')}</tr>` : '';
+    const areas = pickAreas(uniq(provs.concat(Object.values(p).flatMap((o) => Object.keys(o)))).filter((a) => Object.values(p).some((o) => num(o[a]))));
+    const names = uniq(items('quarry').map((i) => i.name).concat(Object.keys(p))).filter((n) => p[n] && normName(n) !== normName(MIX_NAME) && matchQ(n));
+    const mix = matchQ(MIX_NAME) ? areas.map((a) => mixPrice(p, a)) : [], at_ = names.findIndex((n) => normName(n) === normName('หินผสมคอนกรีต'));
+    const order = names.slice(); if (mix.some((x) => x !== null)) order.splice(at_ >= 0 ? at_ + 1 : order.length, 0, MIX_NAME);
+    COPY['q-' + d.doc_id] = { wide: () => [['วัสดุ', 'หน่วย'].concat(areas)].concat(order.map((n) => [n, n === MIX_NAME ? 'บาท/ลบ.ม.' : unit(n)].concat(areas.map((a, i) => r2(n === MIX_NAME ? mix[i] : p[n][a]))))) };
+    const mixRow = mix.some((x) => x !== null) ?`<tr class="mixrow"><td style="padding-left:18px;white-space:nowrap"><b>${MIX_NAME}</b> <span class="faint small">บาท/ลบ.ม.</span> <span class="tag" data-tip="คำนวณอัตโนมัติ|หินฝุ่น × 0.40|หิน 3/8&quot; × 0.30|หิน 1/2&quot; × 0.20|หิน 3/4&quot; × 0.10">คำนวณ</span></td>${mix.map((x, i) => withRaw(cell(x, lowest(mix)), MIX_NAME, areas[i])).join('')}</tr>` : '';
     const rowOf = (n) => { const low = lowest(areas.map((a) => p[n][a])); return `<tr><td style="padding-left:18px;white-space:nowrap"><b>${esc(n)}</b> <span class="faint small">${esc(unit(n))}</span></td>${areas.map((a) => withRaw(cell(p[n][a], low), n, a)).join('')}</tr>`; };
     const bodyRows = names.map(rowOf); bodyRows.splice(at_ >= 0 ? at_ + 1 : bodyRows.length, 0, mixRow);
     return `<section class="card flush scroll-x">
-      <div class="row wrap" style="padding:14px 18px 6px"><span class="grow"><b>${esc(d.source)}</b> • ราคาที่ออกเมื่อ ${thDate(d.period)}${fileLink(d)}${d.doc_no || d.note ? `<br><span class="faint small">${esc([d.doc_no, d.note].filter(Boolean).join(' • '))}</span>` : ''}</span>${edit ? `<button class="btn sm" data-ed="${esc(d.doc_id)}">แก้ไข</button>` : ''}</div>
+      <div class="row wrap" style="padding:14px 18px 6px;gap:8px"><span class="grow"><b>${esc(d.source)}</b> • ราคาที่ออกเมื่อ ${thDate(d.period)}${fileLink(d)}${d.doc_no || d.note ? `<br><span class="faint small">${esc([d.doc_no, d.note].filter(Boolean).join(' • '))}</span>` : ''}</span>${copyBtns('q-' + d.doc_id)}${edit ? `<button class="btn sm" data-ed="${esc(d.doc_id)}">แก้ไข</button>` : ''}</div>
       <table class="tbl"><thead><tr><th style="padding-left:18px">วัสดุ</th>${areas.map((a) => `<th class="r">${esc(a)}</th>`).join('')}</tr></thead>
       <tbody>${bodyRows.join('')}</tbody></table></section>`;
   };
@@ -138,12 +146,14 @@ function quarry(main, app, head) {
     <a class="btn" href="#/prices/survey">ราคาสืบจากแหล่ง</a>
     <label class="f" style="flex:0 0 170px">ราคา ณ วันที่<input class="inp" type="date" id="pq-d" value="${esc(at)}"></label>
     ${edit ? `<button class="btn pri" id="pq-add">${icon('plus', 16)}ออกราคาใหม่</button>` : ''}</div>
+  ${blocks.length ? filterBar(provs, 'ค้นวัสดุ เช่น หิน 3/4') : ''}
   ${blocks.length ? blocks.map(table).join('') : empty(all.length ? 'ยังไม่มีราคาที่ออกก่อนวันที่นี้' : 'ยังไม่มีราคา — กด "ออกราคาใหม่" เพื่อกรอกจากบันทึก สทล.2')}
   ${issued.length ? `<div class="row wrap small" style="gap:6px"><span class="muted">ราคาที่ออกแล้ว:</span>${issued.map((d) => `<button class="chip" data-go="${esc(d.period)}">${thDate(d.period)} • ${esc(d.source)}</button>`).join('')}</div>` : ''}`;
   $('#pq-d').onchange = (e) => { if (e.target.value) { ui.date = e.target.value; view(main, '', app); } };
   on(main, '[data-go]', 'click', (e, b) => { ui.date = b.dataset.go; view(main, '', app); });
   if ($('#pq-add')) $('#pq-add').onclick = () => docForm('quarry', null, at, main, app);
   on(main, '[data-ed]', 'click', (e, b) => docForm('quarry', S.db.MatDocs.find((d) => d.doc_id === b.dataset.ed), at, main, app));
+  bindTables(main, provs, () => view(main, '', app));
 }
 
 /* ---------- ราคาสืบจากแหล่ง (ตาราง mat_sources) ↔ ราคามติ (วัสดุจากแหล่ง) ---------- */
@@ -208,12 +218,107 @@ function concrete(main, app, head) {
   const all = S.db.MatDocs.filter((d) => d.kind === 'concrete' || d.kind === 'cement');
   const months = uniq(all.map((d) => d.period)).sort();
   const cur = ui.cmonth || months[months.length - 1] || iso(today()).slice(0, 7), provs = provinces();
-  const body = areaSection('concrete', 'คอนกรีตผสมเสร็จ', shortConcrete, cur, provs) + areaSection('cement', 'ปูนซีเมนต์', (n) => n, cur, provs);
+  const body = areaSection('concrete', 'คอนกรีตผสมเสร็จ (แยกตามกำลังอัด)', cur, provs) + areaSection('cement', 'ปูนซีเมนต์ (แยกตามชนิด)', cur, provs);
   main.innerHTML = `${head}
-  <div class="page-head"><div class="t"><h1>คอนกรีต / ปูนซีเมนต์ • ${thMonth(cur)}</h1><span class="muted small">พาณิชย์จังหวัด ดึงอัตโนมัติ • ไม่รวม VAT • แต่ละจังหวัดใช้เดือนล่าสุดที่ประกาศ (ถ้าไม่ใช่เดือนนี้ แสดงใต้ชื่อจังหวัด) • <b style="color:#0058B0">สีน้ำเงิน</b> = ถูกสุดในแถว</span></div>
+  <div class="page-head"><div class="t"><h1>คอนกรีต / ปูนซีเมนต์ • ${thMonth(cur)}</h1><span class="muted small">พาณิชย์จังหวัด ดึงอัตโนมัติ • ไม่รวม VAT • แต่ละจังหวัดใช้เดือนล่าสุดที่ประกาศ (ถ้าไม่ใช่เดือนนี้ แสดงใต้ชื่อจังหวัด) • ราคาในแถว = <b>ต่ำสุดของทุกยี่ห้อ</b> (ชื่อยี่ห้อใต้ราคา) — แตะแถวที่มี ▸ เพื่อดูแยกยี่ห้อ • <b style="color:#0058B0">สีน้ำเงิน</b> = ถูกสุด</span></div>
     <label class="f" style="flex:0 0 170px">เดือน<input class="inp" type="month" id="pc-m" value="${esc(cur)}"></label></div>
+  ${filterBar(provs, 'ค้นรายการ / ยี่ห้อ เช่น 240, SCG')}
   ${body || empty('ยังไม่มีราคาเดือนนี้ — ระบบดึงจากพาณิชย์จังหวัดให้อัตโนมัติทุกเช้า')}`;
   $('#pc-m').onchange = (e) => { if (e.target.value) { ui.cmonth = e.target.value; view(main, '', app); } };
+  bindTables(main, provs, () => view(main, '', app));
+}
+
+/* ---------- ตัวกรองจังหวัด • ค้นหารายการ • คัดลอกไป Excel (ใช้กับทุกตารางราคา) ---------- */
+const AREA_KEY = 'price-areas';
+const chosen = () => { try { const a = JSON.parse(localStorage.getItem(AREA_KEY) || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; } };
+/** จังหวัดที่เลือกไว้ (จำในเครื่อง ใช้ร่วมทุกหน้า) • ไม่ได้เลือก หรือไม่มีจังหวัดที่เลือกในหน้านี้ = ทุกจังหวัด */
+const pickAreas = (list) => { const s = chosen().filter((a) => list.includes(a)); return s.length ? list.filter((a) => s.includes(a)) : list; };
+const matchQ = (...txt) => { const q = normName(ui.q || ''); return !q || txt.some((t) => normName(t).includes(q)); };
+function filterBar(list, hint = 'ค้นรายการ') {
+  const s = chosen().filter((a) => list.includes(a));
+  return `<div class="row wrap" style="gap:6px;align-items:center"><span class="muted small">จังหวัด:</span>
+    <button class="chip ${s.length ? '' : 'on'}" data-ar="">ทุกจังหวัด</button>${list.map((a) => `<button class="chip ${s.includes(a) ? 'on' : ''}" data-ar="${esc(a)}" title="แตะเพื่อเลือก/ยกเลิก (เลือกได้หลายจังหวัด)">${esc(a)}</button>`).join('')}
+    <input class="inp" id="pf-q" type="search" value="${esc(ui.q || '')}" placeholder="${esc(hint)}" style="flex:1 1 200px;max-width:300px;height:36px;margin-left:auto"></div>`;
+}
+/** ตารางที่คัดลอกได้: COPY[id] = { wide: () => aoa (ตามที่เห็น), long: () => aoa (1 แถว = 1 ราคา) } */
+const COPY = {}, OPEN = new Set();
+const copyBtns = (id, long) => `<span class="row wrap" style="gap:6px;margin-left:auto"><button class="chip" data-xw="${esc(id)}" title="คัดลอกตารางตามที่เห็น แล้ววาง (Ctrl+V) ใน Excel ได้ทันที">${icon('copy', 13)}คัดลอกตาราง</button>${long ? `<button class="chip" data-xl="${esc(id)}" title="1 แถว = 1 ราคา (จังหวัด / รายการ / ยี่ห้อ / ราคา) — เหมาะกับกรองหรือ Pivot ใน Excel">${icon('copy', 13)}คัดลอกแบบรายการ</button>` : ''}</span>`;
+const r2 = (v) => (num(v) ? Math.round(Number(v) * 100) / 100 : '');
+export async function copyAoa(aoa, what) {
+  const txt = aoa.map((r) => r.map((c) => (c === null || c === undefined ? '' : String(c).replace(/[\t\r\n]+/g, ' '))).join('\t')).join('\r\n');
+  try { await navigator.clipboard.writeText(txt); } catch (e) {
+    const t = document.createElement('textarea'); t.value = txt; t.style.cssText = 'position:fixed;opacity:0'; document.body.appendChild(t); t.select(); document.execCommand('copy'); t.remove();
+  }
+  toast(`คัดลอก${what} ${aoa.length - 1} แถวแล้ว — วางใน Excel ได้เลย`);
+}
+/** ผูกปุ่มจังหวัด / ช่องค้นหา / คัดลอก / เปิดดูแยกยี่ห้อ */
+function bindTables(main, list, redraw) {
+  on(main, '[data-ar]', 'click', (e, b) => {
+    const a = b.dataset.ar, other = chosen().filter((x) => !list.includes(x));
+    let s = chosen().filter((x) => list.includes(x));
+    s = !a ? [] : s.includes(a) ? s.filter((x) => x !== a) : s.concat([a]);
+    try { localStorage.setItem(AREA_KEY, JSON.stringify(other.concat(s.length === list.length ? [] : s))); } catch (x) {}
+    redraw();
+  });
+  const q = $('#pf-q', main);
+  if (q) { let t; q.oninput = () => { clearTimeout(t); t = setTimeout(() => { ui.q = q.value; const pos = q.selectionStart; redraw(); const n = $('#pf-q'); if (n) { n.focus(); n.setSelectionRange(pos, pos); } }, 300); }; }
+  on(main, '[data-xw]', 'click', (e, b) => copyAoa(COPY[b.dataset.xw].wide(), 'ตาราง'));
+  on(main, '[data-xl]', 'click', (e, b) => copyAoa(COPY[b.dataset.xl].long(), 'แบบรายการ'));
+  on(main, '[data-tg]', 'click', (e, tr) => {
+    const k = tr.dataset.tg, open = !OPEN.has(k);
+    if (open) OPEN.add(k); else OPEN.delete(k);
+    $$(`[data-sub="${CSS.escape(k)}"]`, main).forEach((r) => (r.hidden = !open));
+    const c = $('.pg-chev', tr); if (c) c.classList.toggle('on', open);
+  });
+}
+
+/* ---------- แยกชื่อสินค้าพาณิชย์ → กลุ่ม (กำลังอัด / ชนิด / ขนาด) + ยี่ห้อ ---------- */
+const cleanBrand = (s) => String(s).replace(/\(\s*ลบ\.ม\.\s*\)/g, '').replace(/^\s*ตรา\s*/, '').replace(/ซีเแพค/g, 'ซีแพค').replace(/นกอินทรีย์/g, 'นกอินทรี')
+  .replace(/ปูนซิเมนต์/g, 'ปูนซีเมนต์').replace(/ตึกนำเงิน/g, 'ตึกน้ำเงิน').replace(/\s+/g, ' ').trim();
+/** เหล็กเส้น: SR24 → SD30 → SD40 → SD40 (Tempcore) → SD50 แล้วเรียงตามขนาด */
+const steelRank = (n) => (/SR\.?\s*24/i.test(n) ? 1 : /SD\.?\s*30/i.test(n) ? 2 : /SD\.?\s*40/i.test(n) ? (/tempcore/i.test(n) ? 4 : 3) : /SD\.?\s*50/i.test(n) ? 5 : 9);
+const pad = (v, n = 6) => String(Math.round(Number(v) * 100) || 0).padStart(n, '0');
+/** ท่อ คสล. ของพาณิชย์ → "ท่อ คสล. ชั้น 3 Ø0.60 ม." • แบบ = มอก. ที่ระบุ (ชื่อซ้ำหลายรหัส) */
+function pipeParts(n) {
+  const c = /ชั้น\s*(\d)/.exec(n), d = /ศก\.\s*(\d+(?:\.\d+)?)/.exec(n), L = /x\s*(\d+(?:\.\d+)?)/.exec(n), std = /มอก\.?\s*([\d/.-]+\d)/.exec(n);
+  const bell = /ระฆัง/.test(n), plain = /ไม่เสริมเหล็ก/.test(n), dia = d ? Number(d[1]).toFixed(2) : '';
+  return { cls: c ? c[1] : '', dia, std: std ? 'มอก.' + std[1] : '', label: `${plain ? 'ท่อคอนกรีตไม่เสริมเหล็ก' : 'ท่อ คสล.'}${c ? ' ชั้น ' + c[1] : ''} Ø${dia} ม.${bell ? ' ปากระฆัง' : ''}${L ? ` ยาว ${L[1]} ม.` : ''}`, sort: `${plain ? 1 : 0}${bell ? 1 : 0}${c ? c[1] : 0}-${pad(dia)}-${L ? pad(L[1]) : ''}` };
+}
+export function splitItem(kind, name) {
+  const n = String(name || '').replace(/\s+/g, ' ').trim();
+  if (kind === 'concrete') {
+    const a = /ลูกบาศก์\s*(\d+)/.exec(n), b = /ทรงกระบอก\s*(\d+)/.exec(n);
+    if (a) { const i = n.lastIndexOf('ตร.ซม.'); return { key: `c${a[1]}-${b ? b[1] : ''}`, sort: pad(a[1]) + pad(b ? b[1] : 0), label: `ลูกบาศก์ ${a[1]}${b ? ` / ทรงกระบอก ${b[1]}` : ''} กก./ตร.ซม.`, brand: cleanBrand(i >= 0 ? n.slice(i + 6) : '') || '—' }; }
+  }
+  if (kind === 'concrete' || kind === 'cement') {
+    const i = n.search(/\s*ตรา/), base = (i >= 0 ? n.slice(0, i) : n).trim(), brand = i >= 0 ? cleanBrand(n.slice(i)) : '';
+    if (kind === 'cement') {
+      const type = (/^(ปูนซีเมนต์\S*)/.exec(base) || [])[1] || base, use = ((/สำหรับ\s*(งาน\S*)/.exec(base) || [])[1] || '').replace(/และ.*$/, ''), bag = (/บรรจุ\s*(\d+)\s*กก/.exec(base) || [])[1];
+      return { key: [type, use, bag].join('|'), sort: [type, use, bag].join('|'), label: [type, use, bag ? bag + ' กก./ถุง' : ''].filter(Boolean).join(' • '), brand };
+    }
+    return { key: base, sort: base, label: shortConcrete(base), brand };
+  }
+  if (kind === 'steel') { const d = /(\d+(?:\.\d+)?)\s*มม/.exec(n); return { key: n, sort: `${steelRank(n)}-${pad(d ? d[1] : 0)}-${n}`, label: shortSteel(n), brand: '' }; }
+  if (kind === 'pipe') { const p = pipeParts(n); return { key: p.sort, sort: p.sort, label: p.label, brand: p.std || 'ไม่ระบุ มอก.' }; }
+  return { key: n, sort: n, label: n, brand: '' };
+}
+/** รวมราคาตามกลุ่ม: g.rows = Map(ยี่ห้อ → {จังหวัด: {price, item}}) • g.min[จังหวัด] = ราคาต่ำสุดของทุกยี่ห้อ */
+function grouped(kind, per, areas) {
+  const G = new Map();
+  areas.forEach((a) => Object.values(per[a].p).forEach((r) => {
+    if (!num(r.price)) return;
+    const s = splitItem(kind, r.item);
+    let g = G.get(s.key); if (!g) G.set(s.key, (g = { ...s, unit: r.unit, rows: new Map(), names: new Set() }));
+    g.names.add(r.item);
+    const bk = s.brand || '', b = g.rows.get(bk) || (g.rows.set(bk, {}), g.rows.get(bk));
+    if (!b[a] || Number(r.price) < b[a].price) b[a] = { price: Number(r.price), item: r.item };
+  }));
+  const out = [...G.values()].sort((x, y) => natural(x.sort, y.sort));
+  out.forEach((g) => {
+    g.brands = [...g.rows.keys()].sort(natural); g.min = {};
+    areas.forEach((a) => g.brands.forEach((b) => { const v = g.rows.get(b)[a]; if (v && (!g.min[a] || v.price < g.min[a].price)) g.min[a] = { ...v, brand: b }; }));
+  });
+  return out;
 }
 
 /* ---------- ฟอร์มกรอกราคา (ใบสืบยาง / ออกราคาวัสดุจากแหล่ง) ---------- */
@@ -321,36 +426,58 @@ function docForm(kind, doc, period, main, app, from = null) {
 }
 
 /* ---------- เหล็กเส้น: พาณิชย์จังหวัด + กรุงเทพฯ (อัตโนมัติ) ---------- */
-const shortSteel = (n) => n.replace(/^เหล็กเส้นกลมผิวเรียบ\s*/, 'กลม ').replace(/^เหล็กเส้นกลมข้ออ้อย\s*/, 'ข้ออ้อย ').replace(/^เหล็กเส้น\s*/, '')
+const shortSteel = (n) => n.replace(/^เหล็กเส้นกลมผิวเรียบ\s*/, 'กลม ').replace(/^เหล็กเส้นกลม(ผิว)?ข้ออ้อย\s*/, 'ข้ออ้อย ').replace(/^เหล็กเส้น\s*/, '')
   .replace(/มอก\.\s*[\d-]+\s*/, '').replace(/ขนาดเส้นผ่านศูนย์กลาง\s*/, 'Ø').replace(/\s*ยาว\s*10\s*เมตร/, '').replace(/\s+/g, ' ').trim();
-const natural = (a, b) => a.localeCompare(b, 'th', { numeric: true });
+const natural = (a, b) => String(a).localeCompare(String(b), 'th', { numeric: true });
 function steel(main, app, head) {
   const all = docsOf('steel'), months = uniq(all.map((d) => d.period)).sort();
-  const cur = ui.smonth || months[months.length - 1] || iso(today()).slice(0, 7);
-  const body = areaSection('steel', 'เหล็กเส้น (บาท/ตัน)', shortSteel, cur, ['กรุงเทพฯ'].concat(provinces()));
+  const cur = ui.smonth || months[months.length - 1] || iso(today()).slice(0, 7), list = ['กรุงเทพฯ'].concat(provinces());
+  const body = areaSection('steel', 'เหล็กเส้น (บาท/ตัน)', cur, list);
   main.innerHTML = `${head}
-  <div class="page-head"><div class="t"><h1>ราคาเหล็กเส้น • ${thMonth(cur)}</h1><span class="muted small">พาณิชย์จังหวัด + กรุงเทพฯ (ราคาส่วนกลาง) ดึงอัตโนมัติ • ไม่รวม VAT • แต่ละพื้นที่ใช้เดือนล่าสุดที่ประกาศ • <b style="color:#0058B0">สีน้ำเงิน</b> = ถูกสุดในแถว</span></div>
+  <div class="page-head"><div class="t"><h1>ราคาเหล็กเส้น • ${thMonth(cur)}</h1><span class="muted small">พาณิชย์จังหวัด + กรุงเทพฯ (ราคาส่วนกลาง) ดึงอัตโนมัติ • ไม่รวม VAT • แต่ละพื้นที่ใช้เดือนล่าสุดที่ประกาศ • เรียง SR24 → SD40 → SD50 ตามขนาด • <b style="color:#0058B0">สีน้ำเงิน</b> = ถูกสุดในแถว</span></div>
     <label class="f" style="flex:0 0 170px">เดือน<input class="inp" type="month" id="ps-m" value="${esc(cur)}"></label></div>
+  ${filterBar(list, 'ค้นรายการ เช่น SD40, 12 มม.')}
   ${body || empty('ยังไม่มีราคาเหล็กเส้น — ระบบดึงจากพาณิชย์ให้อัตโนมัติทุกเช้า (ครั้งแรกสั่งย้อนหลังได้ที่ GitHub › Actions › material-price › Run workflow)')}`;
   $('#ps-m').onchange = (e) => { if (e.target.value) { ui.smonth = e.target.value; view(main, '', app); } };
+  bindTables(main, list, () => view(main, '', app));
 }
 
-/** ตารางราคาแยกพื้นที่ (คอนกรีต / ปูน / เหล็กเส้น): แต่ละพื้นที่ใช้เดือนล่าสุด ≤ เดือนที่เลือก */
-function latestByArea(kind, cur, areas) {
-  const ds = S.db.MatDocs.filter((d) => d.kind === kind && d.period <= cur), per = {};
+/** ตารางราคาแยกพื้นที่ (คอนกรีต / ปูน / เหล็กเส้น / ท่อพาณิชย์): แต่ละพื้นที่ใช้เดือนล่าสุด ≤ เดือนที่เลือก */
+function latestByArea(kind, cur, areas, source) {
+  const ds = S.db.MatDocs.filter((d) => d.kind === kind && d.period <= cur && (!source || d.source === source)), per = {};
   areas.forEach((a) => {
     const d = ds.filter((x) => pricesOf(x.doc_id).some((r) => r.area === a)).sort(by('period')).pop();
     if (d) { per[a] = { period: d.period, p: {} }; pricesOf(d.doc_id).filter((r) => r.area === a).forEach((r) => (per[a].p[r.item] = r)); }
   });
   return per;
 }
-function areaSection(kind, title, short, cur, areaList) {
-  const per = latestByArea(kind, cur, areaList), areas = areaList.filter((a) => per[a]);
-  if (!areas.length) return '';
-  const names = uniq(areas.flatMap((a) => Object.keys(per[a].p))).sort(natural);
-  return `<section class="card flush scroll-x"><div style="padding:14px 18px 4px"><h2 style="margin:0">${title}</h2></div>
-    <table class="tbl"><thead><tr><th style="padding-left:18px">รายการ</th>${areas.map((a) => `<th class="r">${esc(a)}${per[a].period !== cur ? `<br><span class="faint">${thMonth(per[a].period)}</span>` : ''}</th>`).join('')}</tr></thead>
-    <tbody>${names.map((n) => { const rs = areas.map((a) => per[a].p[n]), low = lowest(rs.map((r) => r && r.price)), u = (rs.find(Boolean) || {}).unit; return `<tr><td style="padding-left:18px" title="${esc(n)}">${esc(short(n))} <span class="faint small">${esc(u ? 'บาท/' + u : '')}</span></td>${rs.map((r) => cell(r && r.price, low)).join('')}</tr>`; }).join('')}</tbody></table></section>`;
+/** ตารางรายการ × จังหวัด: รายการที่มีหลายยี่ห้อ (หรือหลายแบบ) รวมเป็นแถวเดียว แสดงราคาต่ำสุด — แตะแถวเพื่อดูแยกยี่ห้อ */
+function areaSection(kind, title, cur, areaList, opt = {}) {
+  const per = latestByArea(kind, cur, areaList, opt.source), all = areaList.filter((a) => per[a]);
+  if (!all.length) return '';
+  const areas = pickAreas(all), id = kind + (opt.source ? '-' + opt.source : ''), vName = opt.variant || 'ยี่ห้อ';
+  const gs = grouped(kind, per, areas).filter((g) => matchQ(g.label, ...g.brands, ...g.names));
+  const multi = (g) => g.brands.length > 1, kOf = (g) => id + '|' + g.key;
+  const qBrand = (g) => multi(g) && !!ui.q && !matchQ(g.label) && g.brands.some((b) => matchQ(b));   // ค้นเจอที่ยี่ห้อ → เปิดให้เห็น
+  const hdr = (a) => a + (per[a].period !== cur ? ` (${thMonth(per[a].period)})` : '');
+  const pr = (o, a) => (o[a] ? r2(o[a].price) : '');
+  COPY[id] = {
+    wide: () => [['รายการ', vName, 'หน่วย'].concat(areas.map(hdr))].concat(gs.flatMap((g) => [[g.label, multi(g) ? 'ต่ำสุด' : g.brands[0], 'บาท/' + g.unit].concat(areas.map((a) => pr(g.min, a)))]
+      .concat(multi(g) && (OPEN.has(kOf(g)) || qBrand(g)) ? g.brands.map((b) => [g.label, b, 'บาท/' + g.unit].concat(areas.map((a) => pr(g.rows.get(b), a)))) : []))),
+    long: () => [['จังหวัด', 'เดือนราคา', 'รายการ', vName, 'ราคา (บาท)', 'หน่วย', 'ต่ำสุดของรายการในจังหวัด', 'ชื่อตามพาณิชย์']]
+      .concat(gs.flatMap((g) => areas.flatMap((a) => g.brands.filter((b) => g.rows.get(b)[a]).map((b) => { const v = g.rows.get(b)[a]; return [a, thMonth(per[a].period), g.label, b, r2(v.price), g.unit, g.min[a] && g.min[a].price === v.price ? 'ใช่' : '', v.item]; }))))
+  };
+  const minCell = (v, m) => `<td class="r num" style="${v && m && v.price === m.price ? 'color:#0058B0;font-weight:700' : 'color:var(--muted)'}">${fmt(v && v.price)}</td>`;
+  const rows = gs.map((g) => {
+    const m = multi(g), key = kOf(g), open = m && (OPEN.has(key) || qBrand(g));
+    const low = lowest(areas.map((a) => g.min[a] && g.min[a].price));
+    const head = `<tr ${m ? `class="pg-row" data-tg="${esc(key)}" title="แตะเพื่อดูราคาแยก${vName}"` : ''}><td style="padding-left:${m ? 10 : 18}px" title="${esc([...g.names].join('\n'))}">${m ? `<span class="pg-chev ${open ? 'on' : ''}">${icon('chev', 14)}</span>` : ''}<b>${esc(g.label)}</b> <span class="faint small">บาท/${esc(g.unit)}</span>${m ? `<br><span class="faint small" style="padding-left:20px">ต่ำสุดจาก ${g.brands.length} ${vName}</span>` : g.brands[0] && g.brands[0] !== 'ไม่ระบุ มอก.' ? `<br><span class="faint small">${esc(g.brands[0])}</span>` : ''}</td>${areas.map((a) => { const v = g.min[a]; return cell(v && v.price, low).replace(/<\/td>$/, m && v ? `<br><span class="faint small" style="font-weight:400">${esc(v.brand)}</span></td>` : '</td>'); }).join('')}</tr>`;
+    const subs = m ? g.brands.map((b) => { const r = g.rows.get(b); return `<tr class="pg-sub" data-sub="${esc(key)}" ${open ? '' : 'hidden'}><td style="padding-left:40px" title="${esc(uniq(Object.values(r).map((v) => v.item)).join('\n'))}">${esc(b)}</td>${areas.map((a) => minCell(r[a], g.min[a])).join('')}</tr>`; }).join('') : '';
+    return head + subs;
+  }).join('');
+  return `<section class="card flush scroll-x"><div class="row wrap" style="padding:14px 18px 4px;gap:8px"><h2 style="margin:0">${title}</h2>${copyBtns(id, true)}</div>
+    ${gs.length ? `<table class="tbl pg-tbl"><thead><tr><th style="padding-left:18px">รายการ</th>${areas.map((a) => `<th class="r">${esc(a)}${per[a].period !== cur ? `<br><span class="faint">${thMonth(per[a].period)}</span>` : ''}</th>`).join('')}</tr></thead>
+    <tbody>${rows}</tbody></table>` : '<p class="faint small" style="padding:0 18px 14px;margin:0">ไม่พบรายการที่ค้น</p>'}</section>`;
 }
 
 /* ---------- ท่อ คสล. ของแต่ละแขวง (กรอกเอง รายเดือน) ---------- */
@@ -363,14 +490,20 @@ function pipeData(d) {
   return Object.values(f);
 }
 function pipe(main, app, head) {
-  const all = docsOf('pipe'), months = uniq(all.map((d) => d.period)).sort(), edit = can('edit_price');
+  const all = docsOf('pipe').filter((d) => !AUTO.includes(d.source)), edit = can('edit_price'), provs = provinces();
+  const months = uniq(docsOf('pipe').map((d) => d.period)).sort();
   const cur = ui.pmonth || months[months.length - 1] || iso(today()).slice(0, 7);
   const srcs = uniq(pipeUnits().concat(all.map((d) => d.source)));
-  const blocks = srcs.map((s) => all.filter((d) => d.source === s && d.period <= cur).sort(by('period')).pop()).filter(Boolean);
+  // ตัวกรองจังหวัด: แขวงแสดงเมื่อจังหวัดของแขวงถูกเลือก • ค้นหา = ชื่อโรงงาน / ที่ตั้ง
+  const sel = pickAreas(provs), provOf = (s) => (units().find((u) => u.name === s) || {}).province || '';
+  const blocks = srcs.map((s) => all.filter((d) => d.source === s && d.period <= cur).sort(by('period')).pop()).filter((d) => d && (!provOf(d.source) || sel.includes(provOf(d.source))));
+  const tpso = areaSection('pipe', 'ราคาพาณิชย์จังหวัด • ท่อระบายน้ำ คสล. ปากลิ้นราง (บาท/ท่อน ยาว 1 ม.)', cur, provs, { source: 'พาณิชย์จังหวัด', variant: 'แบบ (มอก.)' });
   const card = (d) => {
-    const fs = pipeData(d), low = (k, dia) => lowest(fs.map((f) => f[k][dia]));
+    const fs = pipeData(d).filter((f) => matchQ(f.name, f.loc)), low = (k, dia) => lowest(fs.map((f) => f[k][dia]));
+    if (!fs.length) return '';
+    COPY['p-' + d.doc_id] = { wide: () => [['แขวง', 'โรงงาน', 'ที่ตั้ง'].concat(PIPE_DIA.map((x) => 'ชั้น 2 Ø' + x), PIPE_DIA.map((x) => 'ชั้น 3 Ø' + x))].concat(fs.map((f) => [d.source, f.name, f.loc].concat(PIPE_DIA.map((x) => r2(f.c2[x])), PIPE_DIA.map((x) => r2(f.c3[x]))))) };
     return `<section class="card flush scroll-x">
-      <div class="row wrap" style="padding:14px 18px 6px"><span class="grow"><b>${esc(d.source)}</b> • ราคาเดือน ${thMonth(d.period)}${fileLink(d)}${d.doc_no || d.note ? `<br><span class="faint small">${esc([d.doc_no, d.note].filter(Boolean).join(' • '))}</span>` : ''}</span>${edit ? `<button class="btn sm" data-pe="${esc(d.doc_id)}">แก้ไข</button>` : ''}</div>
+      <div class="row wrap" style="padding:14px 18px 6px;gap:8px"><span class="grow"><b>${esc(d.source)}</b> • ราคาเดือน ${thMonth(d.period)}${fileLink(d)}${d.doc_no || d.note ? `<br><span class="faint small">${esc([d.doc_no, d.note].filter(Boolean).join(' • '))}</span>` : ''}</span>${copyBtns('p-' + d.doc_id)}${edit ? `<button class="btn sm" data-pe="${esc(d.doc_id)}">แก้ไข</button>` : ''}</div>
       <table class="tbl pipetbl"><thead><tr><th rowspan="2" style="padding-left:18px">โรงงาน / ที่ตั้ง</th><th colspan="${PIPE_DIA.length}" class="center">มอก. ชั้น 2 (บาท/ม.)</th><th colspan="${PIPE_DIA.length}" class="center pc3">มอก. ชั้น 3 (บาท/ม.)</th></tr>
         <tr>${['c2', 'c3'].map((k) => PIPE_DIA.map((x, i) => `<th class="r faint ${k === 'c3' && !i ? 'pc3' : ''}">Ø ${x}</th>`).join('')).join('')}</tr></thead>
       <tbody>${fs.map((f) => `<tr><td style="padding-left:18px;min-width:220px"><b>${esc(f.name)}</b>${f.loc ? `<br><span class="faint small">${esc(f.loc)}</span>` : ''}</td>${['c2', 'c3'].map((k) => PIPE_DIA.map((x, i) => cell(f[k][x], low(k, x)).replace('<td class="r num"', `<td class="r num${k === 'c3' && !i ? ' pc3' : ''}"`)).join('')).join('')}</tr>`).join('')}</tbody></table></section>`;
@@ -380,8 +513,11 @@ function pipe(main, app, head) {
     <label class="f" style="flex:0 0 170px">เดือน<input class="inp" type="month" id="pp-m" value="${esc(cur)}"></label>
     ${(S.db.MatSources || []).some((s) => s.kind === 'ท่อ คสล.') ? '<a class="btn" href="#/prices/survey" id="pp-raw">ราคาสืบจากโรงท่อ</a>' : ''}
     ${edit ? `<button class="btn pri" id="pp-add">${icon('plus', 16)}กรอกราคาท่อ</button>` : ''}</div>
-  ${blocks.length ? blocks.map(card).join('') : empty('ยังไม่มีราคาท่อ — กด "กรอกราคาท่อ" แล้วกรอกเอง หรือนำเข้าจากไฟล์ Excel')}`;
+  ${filterBar(provs, 'ค้นโรงงาน / ขนาด เช่น Ø0.60')}
+  ${blocks.length ? blocks.map(card).join('') : empty('ยังไม่มีราคาท่อของแขวง — กด "กรอกราคาท่อ" แล้วกรอกเอง หรือนำเข้าจากไฟล์ Excel')}
+  ${tpso || `<div class="note grey">ยังไม่มีราคาท่อ คสล. จากพาณิชย์จังหวัด (มีเฉพาะบางจังหวัด) — ระบบดึงให้อัตโนมัติพร้อมราคาคอนกรีต/เหล็กเส้นทุกเช้า</div>`}`;
   $('#pp-m').onchange = (e) => { if (e.target.value) { ui.pmonth = e.target.value; view(main, '', app); } };
+  bindTables(main, provs, () => view(main, '', app));
   if ($('#pp-add')) $('#pp-add').onclick = () => pipeForm(null, cur, main, app);
   if ($('#pp-raw')) $('#pp-raw').onclick = () => (S.ui.survey = Object.assign(S.ui.survey || {}, { kind: 'ท่อ คสล.', area: '' }));
   on(main, '[data-pe]', 'click', (e, b) => pipeForm(S.db.MatDocs.find((d) => d.doc_id === b.dataset.pe), cur, main, app));
@@ -585,7 +721,9 @@ export function materialCatalog() {
     const per = latestByArea(k, month, areas);
     Object.keys(per).forEach((a) => Object.values(per[a].p).forEach((r) => add({ group: g, item: short(r.item), src: `พาณิชย์ • ${a} • ${thMonth(per[a].period)}`, price: r.price, unit: r.unit || '' })));
   });
-  const pd = docsOf('pipe');
+  const tp = latestByArea('pipe', month, provs, 'พาณิชย์จังหวัด');   // ท่อ คสล. พาณิชย์จังหวัด (บาท/ท่อน)
+  Object.keys(tp).forEach((a) => Object.values(tp[a].p).forEach((r) => { const s = splitItem('pipe', r.item); add({ group: 'ท่อ คสล.', item: s.label + (s.brand !== 'ไม่ระบุ มอก.' ? ` (${s.brand})` : ''), src: `พาณิชย์ • ${a} • ${thMonth(tp[a].period)}`, price: r.price, unit: r.unit || 'ท่อน' }); }));
+  const pd = docsOf('pipe').filter((d) => !AUTO.includes(d.source));
   uniq(pd.map((d) => d.source)).forEach((s) => {
     const d = pd.filter((x) => x.source === s && x.period <= month).sort(by('period')).pop(); if (!d) return;
     pipeData(d).forEach((f) => PIPE_DIA.forEach((x) => { add({ group: 'ท่อ คสล.', item: `ท่อ คสล. ชั้น 2 Ø${x} ม.`, src: `${s} • ${f.name}`, price: f.c2[x], unit: 'ม.' }); add({ group: 'ท่อ คสล.', item: `ท่อ คสล. ชั้น 3 Ø${x} ม.`, src: `${s} • ${f.name}`, price: f.c3[x], unit: 'ม.' }); }));

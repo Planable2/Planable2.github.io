@@ -481,3 +481,11 @@ main.page.wide { max-width: none; padding-left: 24px; padding-right: 24px; }
 .kpi .s { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #st-body .tbl td, #st-body .tbl th, .tbl td.r { white-space: nowrap; }
 .kpi .s, .card .muted.small { overflow-wrap: anywhere; }
+
+/* ราคาวัสดุ: แถวที่รวมหลายยี่ห้อ (แตะเพื่อดูแยกยี่ห้อ) */
+.pg-tbl tr.pg-row { cursor: pointer; }
+.pg-tbl tr.pg-row:hover td { background: var(--soft); }
+.pg-chev { display: inline-flex; width: 20px; color: var(--muted); vertical-align: -2px; transition: transform .15s; }
+.pg-chev.on { transform: rotate(90deg); }
+.pg-tbl tr.pg-sub td { background: #FAFAFC; font-size: 13px; }
+.pg-tbl td:first-child { min-width: 200px; }

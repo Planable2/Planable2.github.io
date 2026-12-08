@@ -10,7 +10,7 @@ import { parseLatLng, pickOnMap } from '../mappick.js';
 export const KINDS = ['หิน', 'ทราย', 'ดิน/ลูกรัง', 'ท่อ คสล.', 'ยางแอสฟัลต์', 'ศาลากลาง', 'อื่นๆ'];
 export const KIND_LABEL = { 'หิน': 'โรงโม่หิน', 'ทราย': 'ท่าทราย', 'ดิน/ลูกรัง': 'บ่อดิน / ลูกรัง', 'ท่อ คสล.': 'โรงหล่อท่อ', 'ยางแอสฟัลต์': 'โรงงานยางแอสฟัลต์', 'ศาลากลาง': 'ศาลากลางจังหวัด', 'อื่นๆ': 'อื่นๆ' };
 /** ศาลากลาง = ราคาพาณิชย์จังหวัด (คอนกรีต / ปูน / เหล็กเส้น) ของจังหวัดนั้น • โรงงานยาง = ราคาของบริษัทในหน้าราคายาง (Bulk) */
-const LINKED = { 'ศาลากลาง': ['คอนกรีตผสมเสร็จ', 'ปูนซีเมนต์', 'เหล็กเส้น'], 'ยางแอสฟัลต์': ['ยางแอสฟัลต์'] };
+const LINKED = { 'ศาลากลาง': ['คอนกรีตผสมเสร็จ', 'ปูนซีเมนต์', 'เหล็กเส้น', 'ท่อ คสล.'], 'ยางแอสฟัลต์': ['ยางแอสฟัลต์'] };
 const TRUCKS = [['t6', '6 ล้อ'], ['t10', '10 ล้อ'], ['t10p', '10 ล้อพ่วง']];
 const OSRM = 'https://router.project-osrm.org/table/v1/driving/';
 const TH_BOX = (lat, lng) => lat >= 5.5 && lat <= 20.6 && lng >= 97.3 && lng <= 105.7;   // กรอบประเทศไทยโดยประมาณ — กันพิกัดพิมพ์ผิด
@@ -118,7 +118,7 @@ export async function sourceView(main, tabsHtml) {
   const priced = rows.filter((r) => r.site !== null), best = priced[0], near = rows.filter((r) => r.k).slice().sort((a, b) => far(a) - far(b))[0];
   const unitTxt = cur ? cur.unit : '';
 
-  const opts = KINDS.concat(Object.values(LINKED).flat()).map((g) => { const its = [...items.values()].filter((x) => x.group === 'แหล่งวัสดุ • ' + g || x.group === g); return its.length ? `<optgroup label="${esc(KIND_LABEL[g] || g)}">${its.sort((a, b) => { const o = KINDS.includes(g) ? srcItems(g).map((i) => i.name) : [], ia = o.indexOf(a.item), ib = o.indexOf(b.item); return ia >= 0 && ib >= 0 ? ia - ib : a.item.localeCompare(b.item, 'th', { numeric: true }); }).map((x) => `<option value="${esc(x.key)}" ${x.key === ui.item ? 'selected' : ''}>${esc(x.item)}</option>`).join('')}</optgroup>` : ''; }).join('');
+  const opts = uniq(KINDS.concat(Object.values(LINKED).flat())).map((g) => { const its = [...items.values()].filter((x) => x.group === 'แหล่งวัสดุ • ' + g || x.group === g); return its.length ? `<optgroup label="${esc(KIND_LABEL[g] || g)}">${its.sort((a, b) => { const o = KINDS.includes(g) ? srcItems(g).map((i) => i.name) : [], ia = o.indexOf(a.item), ib = o.indexOf(b.item); return ia >= 0 && ib >= 0 ? ia - ib : a.item.localeCompare(b.item, 'th', { numeric: true }); }).map((x) => `<option value="${esc(x.key)}" ${x.key === ui.item ? 'selected' : ''}>${esc(x.item)}</option>`).join('')}</optgroup>` : ''; }).join('');
   const kmCell = (r) => r.k ? `<button class="sc-km" data-km="${esc(r.s.source_id)}" title="แตะเพื่อแก้ระยะทาง"><span class="v"><b>${km1(r.k.km)}</b> กม.</span><span>${r.k.by === 'road' ? 'ระยะถนน' : r.k.by === 'manual' ? 'แก้เอง' : '≈ ประมาณ'}</span></button>` : '<span class="faint small">—</span>';
   const row = (r, i) => `<article class="sc-row ${cur && best && r === best ? 'best' : ''}">
     <span class="sc-no">${i + 1}</span>
@@ -201,16 +201,27 @@ let measuring = null;
 
 /** ส่งแหล่งที่เลือกไปเป็นรายการในหน้า ค่าขนส่ง (ราคาวัสดุที่หน้างาน) — ระยะเข้าช่อง ลาดยาง-ราบ แยกเนิน/เขาต่อเองได้ */
 function useInTransport(r) {
-  const tr = (S.ui.check && S.ui.check.tr) || {};
-  let rows = tr.rows; if (!rows) { try { rows = JSON.parse(localStorage.getItem('tr-rows') || '[]'); } catch (e) { rows = []; } }
-  rows = (rows || []).filter((x) => x.item || x.price);
-  const unit = /ตัน/.test(r.e.unit) ? 'ton' : 'm3';   // ปุ่มนี้แสดงเฉพาะราคาต่อ ตัน / ลบ.ม. (หน้า ค่าขนส่ง คิดได้แค่ 2 หน่วยนี้)
-  rows.push({ item: r.e.key, src: r.e.src, unit, price: '', truck: ui.truck, pr: String(r.k.km), ph: '', pm: '', lr: '', lh: '', lm: '', load: '', cut: '', place: r.s.name });
-  if (S.ui.check) { S.ui.check.tr = S.ui.check.tr || {}; S.ui.check.tr.rows = rows; if (ui.price) S.ui.check.tr.price = ui.price; }
-  try { localStorage.setItem('tr-rows', JSON.stringify(rows)); } catch (e) {}
+  addTransportRows([{ e: r.e, km: r.k.km, place: r.s.name }]);
   toast(`เพิ่ม ${r.e.item} จาก ${r.s.name} (${km1(r.k.km)} กม.) ในหน้า ค่าขนส่ง แล้ว`);
   location.hash = '#/check/transport';
 }
+/** เพิ่มหลายรายการในหน้า ค่าขนส่ง: [{ e: {key, src, unit}, km, place }] — รายการเดิม (วัสดุ + แหล่ง + ที่ตั้งเดียวกัน) ถูกแทนที่ ไม่ซ้ำ */
+export function addTransportRows(list) {
+  const tr = (S.ui.check && S.ui.check.tr) || {};
+  let rows = tr.rows; if (!rows) { try { rows = JSON.parse(localStorage.getItem('tr-rows') || '[]'); } catch (e) { rows = []; } }
+  rows = (rows || []).filter((x) => x.item || x.price);
+  list.forEach(({ e, km, place }) => {
+    const unit = /ตัน/.test(e.unit) ? 'ton' : 'm3';   // หน้า ค่าขนส่ง คิดได้แค่ ตัน / ลบ.ม.
+    const row = { item: e.key, src: e.src, unit, price: '', truck: ui.truck, pr: String(km), ph: '', pm: '', lr: '', lh: '', lm: '', load: '', cut: '', place };
+    const i = rows.findIndex((x) => x.item === row.item && x.place === place);
+    if (i >= 0) rows[i] = { ...rows[i], src: row.src, pr: row.pr, ph: '', pm: '', lr: '', lh: '', lm: '', truck: row.truck }; else rows.push(row);
+  });
+  if (S.ui.check) { S.ui.check.tr = S.ui.check.tr || {}; S.ui.check.tr.rows = rows; if (ui.price) S.ui.check.tr.price = ui.price; }
+  try { localStorage.setItem('tr-rows', JSON.stringify(rows)); } catch (e) {}
+}
+/** พิกัดแหล่งเปลี่ยน → ลืมระยะที่ระบบคำนวณไว้ (ระยะที่แก้เองยังอยู่) */
+export const forgetKm = (sid) => Object.keys(KM).forEach((k) => { if (KM[k][sid] && KM[k][sid].by !== 'manual') delete KM[k][sid]; });
+export { ui as srcUi, measure, kmOf, transport, TRUCKS, hasLL, gmap, gpin, kmDialog, merge, TH_BOX, save as saveSrcUi };
 
 function kmDialog(s, redraw) {
   const k = kmOf(s.source_id);
