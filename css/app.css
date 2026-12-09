@@ -139,6 +139,7 @@ table.tbl { width: 100%; border-collapse: collapse; font-size: 14px; }
 .tbl td { padding: 10px; border-top: 1px solid var(--line2); vertical-align: top; }
 .tbl tr:hover td { background: var(--soft); }
 .tbl .r { text-align: right; }
+.tbl.ak-tbl { width: 100%; } .tbl.ak-tbl th, .tbl.ak-tbl td { padding: 9px 8px; } .tbl.ak-tbl .small { font-size: 11.5px; }   /* เทียบระยะทางยาง: คอลัมน์โรงงานเยอะ ให้พอดีจอ */
 .scroll-x, .card.flush.scroll-x { overflow-x: auto; -webkit-overflow-scrolling: touch; overscroll-behavior-x: contain; }   /* การ์ด flush ตั้ง overflow:hidden — ตารางกว้างต้องเลื่อนได้เสมอ */
 
 /* ---------- กราฟ ---------- */
