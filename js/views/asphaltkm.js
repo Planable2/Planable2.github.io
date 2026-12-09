@@ -11,7 +11,8 @@ import { parseLatLng, pickOnMap } from '../mappick.js';
 
 const KIND = 'ยางแอสฟัลต์';
 const f2 = (v) => Number(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-const km1 = (v) => Number(v).toLocaleString('en-US', { maximumFractionDigits: 1 });
+const fs = (v) => (Number(v) % 1 ? f2(v) : Number(v).toLocaleString('en-US'));   // ราคา Bulk ส่วนใหญ่ลงตัว → ตัด .00 ให้คอลัมน์แคบลง
+const km1 =(v) => Number(v).toLocaleString('en-US', { maximumFractionDigits: 1 });
 const r2 = (x) => Math.round(x * 100) / 100;
 const isNum = (v) => v !== '' && v !== null && v !== undefined && !isNaN(Number(v));
 const plants = () => (S.db.MatSources || []).filter((s) => s.kind === KIND);
@@ -19,7 +20,11 @@ const plants = () => (S.db.MatSources || []).filter((s) => s.kind === KIND);
 const companies = () => uniq((S.db.MatDocs || []).filter((d) => d.kind === 'asphalt' && d.source !== 'พาณิชย์').map((d) => d.source).concat(plants().map((s) => s.link).filter(Boolean))).sort((a, b) => a.localeCompare(b));
 /** โรงงานตั้งต้นเมื่อยังไม่เคยกรอก — Asian Asphalt มี 2 โรงงาน (เชียงใหม่ / ลำปาง) บริษัทอื่นมีจุดเดียว */
 const DEFAULT_PLANTS = (co) => (/asian|เอเชีย/i.test(co) ? ['โรงงานเชียงใหม่', 'โรงงานลำปาง'] : ['โรงงาน']);
-const plantLabel = (s) => String(s.name || '').replace(new RegExp('^' + String(s.link || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\s*[•\\-–:]?\\s*'), '') || s.name;
+/** ราคากลางกรุงเทพฯ (พาณิชย์) ไม่มีโรงงาน → ใช้จุดเสมือนใจกลางกรุงเทพฯ คิดค่าขนส่ง (ระยะแก้เองได้) • ถ้าบันทึกโรงงานที่ผูกชื่อนี้ไว้เอง จะใช้ของจริงแทน */
+const BKK_LINK = 'พาณิชย์ (กรุงเทพฯ)';
+const bkkPlant = () => (plants().some((s) => s.link === BKK_LINK) ? [] : [{ source_id: '__bkk_central', kind: KIND, name: BKK_LINK, link: BKK_LINK, lat: 13.7563, lng: 100.5018, active: true, virtual: true }]);
+const allPlants = () => plants().concat(bkkPlant());
+const plantLabel =(s) => String(s.name || '').replace(new RegExp('^' + String(s.link || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\s*[•\\-–:]?\\s*'), '') || s.name;
 let measuring = null, mapFor = null;
 
 export async function asphaltKmView(main, head) {
@@ -32,7 +37,7 @@ export async function asphaltKmView(main, head) {
   const quick = uniq(fuel.map((r) => r.province)).map((p) => fuel.filter((r) => r.province === p).reduce((m, r) => (!m || r.date > m.date ? r : m), null));
 
   // โรงงานที่ใช้เทียบได้: เปิดอยู่ + ผูกบริษัท + มีพิกัด • ราคาของโรงงาน = ราคา Bulk ล่าสุดของบริษัท
-  const cols = plants().filter((s) => s.active !== false && s.link && hasLL(s)).map((s) => {
+  const cols = allPlants().filter((s) => s.active !== false && s.link && hasLL(s)).map((s) => {
     const head = `${s.link} • `, p = {};
     cat.filter((c) => c.src.startsWith(head)).forEach((c) => (p[c.item] = c));
     return { s, p, k: kmOf(s.source_id) };
@@ -52,20 +57,21 @@ export async function asphaltKmView(main, head) {
   });
   const unitOf = (n) => { const c = cols.find((x) => x.p[n]); return c ? c.p[n].unit : 'ตัน'; };
 
-  const plantHead = (c) => `<th class="r" style="min-width:150px;vertical-align:top"><b>${esc(plantLabel(c.s) === c.s.name ? c.s.name : c.s.link)}</b>${plantLabel(c.s) !== c.s.name ? `<br><span class="small">${esc(plantLabel(c.s))}</span>` : ''}
+  const plantHead = (c) => `<th class="r" style="vertical-align:top;white-space:normal"><b>${esc(c.s.virtual ? 'พาณิชย์' : plantLabel(c.s) === c.s.name ? c.s.name : c.s.link)}</b>${c.s.virtual ? '<br><span class="small">ราคากลาง กรุงเทพฯ</span>' : plantLabel(c.s) !== c.s.name ? `<br><span class="small">${esc(plantLabel(c.s))}</span>` : ''}
     <br>${c.k ? `<button class="chip" style="height:24px;margin-top:4px" data-km="${esc(c.s.source_id)}" title="แตะเพื่อแก้ระยะทาง"><b>${km1(c.k.km)}</b>&nbsp;กม.${c.k.by === 'road' ? '' : c.k.by === 'manual' ? ' (แก้เอง)' : ' ≈'}</button>` : '<span class="faint small">ยังไม่มีระยะ</span>'}
-    ${o ? `<br><a class="faint small" href="${esc(gmap(o, c.s))}" target="_blank" rel="noopener">เส้นทาง Google Maps</a>` : ''}</th>`;
+    ${o ? `<br><a class="faint small" href="${esc(gmap(o, c.s))}" target="_blank" rel="noopener">Google Maps</a>` : ''}</th>`;
   const cellOf = (x, r) => {
     if (!x) return '<td class="r faint">—</td>';
     const best = r.low !== null && (full ? x.site : x.e.price) === r.low;
-    return `<td class="r num" style="${best ? 'background:var(--accent-soft)' : ''}">${full ? `<b style="${best ? 'color:#0058B0' : ''}">${f2(x.site)}</b><br><span class="faint small">${f2(x.e.price)} + ขนส่ง ${f2(x.t)}</span>` : `<b style="${best ? 'color:#0058B0' : ''}">${f2(x.e.price)}</b>${x.t !== null ? `<br><span class="faint small">+ ขนส่ง ${f2(x.t)}</span>` : ''}`}</td>`;
+    return `<td class="r num" style="white-space:nowrap;${best ? 'background:var(--accent-soft)' : ''}">${full ? `<b style="${best ? 'color:#0058B0' : ''}">${f2(x.site)}</b><br><span class="faint small">${fs(x.e.price)} + ${f2(x.t)}</span>` : `<b style="${best ? 'color:#0058B0' : ''}">${f2(x.e.price)}</b>${x.t !== null ? `<br><span class="faint small">+ ขนส่ง ${f2(x.t)}</span>` : ''}`}</td>`;
   };
-  const table = `<section class="card flush scroll-x"><div class="row wrap" style="padding:14px 18px 6px;gap:8px"><span class="grow"><b>${full ? 'ราคาที่หน้างาน (บาท/ตัน)' : 'ราคาที่โรงงาน (บาท/ตัน)'}</b><br><span class="faint small">${full ? 'ราคา Bulk + ค่าขนส่ง • ' : 'ยังไม่ครบ (ใส่ดีเซล / ระยะทาง) จึงเทียบเฉพาะราคาที่โรงงาน • '}<b style="color:#0058B0">สีน้ำเงิน</b> = ถูกสุดของชนิดยางนั้น • ไม่รวม VAT</span></span>
+  const bestName = (s) => (s.virtual ? 'พาณิชย์ กทม.' : s.name);
+  const table = `<section class="card flush scroll-x"><div class="row wrap" style="padding:14px 18px 6px;gap:8px"><span class="grow"><b>${full ? 'ราคาที่หน้างาน (บาท/ตัน)' : 'ราคาที่โรงงาน (บาท/ตัน)'}</b><br><span class="faint small">${full ? 'ราคา Bulk + ค่าขนส่ง (ตัวเลขเล็ก = ราคา Bulk + ค่าขนส่ง) • พาณิชย์ = ราคากลางกรุงเทพฯ ขนส่งจากใจกลางกรุงเทพฯ • ' :'ยังไม่ครบ (ใส่ดีเซล / ระยะทาง) จึงเทียบเฉพาะราคาที่โรงงาน • '}<b style="color:#0058B0">สีน้ำเงิน</b> = ถูกสุดของชนิดยางนั้น • ไม่รวม VAT</span></span>
       <button class="chip" id="ak-copy">${icon('copy', 13)}คัดลอกตาราง</button>
       ${full ? `<button class="btn sm pri" id="ak-all" title="เพิ่มทุกชนิดยาง (ใช้โรงงานที่ถูกสุด) เป็นรายการในหน้า ตรวจแผน › ค่าขนส่ง">${icon('plus', 14)}ส่งทุกรายการไปหน้า ค่าขนส่ง</button>` : ''}</div>
-    <table class="tbl"><thead><tr><th style="padding-left:18px">ชนิดยาง</th>${cols.map(plantHead).join('')}<th style="min-width:170px">ถูกสุด</th></tr></thead>
-    <tbody>${rows.map((r) => `<tr><td style="padding-left:18px;white-space:nowrap"><b>${esc(r.n)}</b> <span class="faint small">บาท/${esc(unitOf(r.n))}</span></td>${r.cs.map((x) => cellOf(x, r)).join('')}
-      <td>${r.best ? `<b>${esc(r.best.s.name)}</b>${full && r.bc && r.best.k ? `<br><button class="chip" style="height:26px;margin-top:4px" data-use="${esc(r.n)}" title="เพิ่ม ${esc(r.n)} จาก ${esc(r.best.s.name)} ในหน้า ค่าขนส่ง">${icon('plus', 13)}ใช้ในค่าขนส่ง</button>` : ''}` : '—'}</td></tr>`).join('')}</tbody></table></section>`;
+    <table class="tbl ak-tbl"><thead><tr><th style="padding-left:18px">ชนิดยาง</th>${cols.map(plantHead).join('')}<th>ถูกสุด</th></tr></thead>
+    <tbody>${rows.map((r) => `<tr><td style="padding-left:18px;white-space:nowrap"><b>${esc(r.n)}</b><br><span class="faint small">บาท/${esc(unitOf(r.n))}</span></td>${r.cs.map((x) => cellOf(x, r)).join('')}
+      <td style="min-width:120px">${r.best ? `<b>${esc(bestName(r.best.s))}</b>${full && r.bc && r.best.k ? `<br><button class="chip" style="height:26px;margin-top:4px" data-use="${esc(r.n)}" title="เพิ่ม ${esc(r.n)} จาก ${esc(r.best.s.name)} ในหน้า ค่าขนส่ง">${icon('plus', 13)}ใช้ในค่าขนส่ง</button>` : ''}` : '—'}</td></tr>`).join('')}</tbody></table></section>`;
 
   const total = plants().length, withLL = plants().filter(hasLL).length;
   main.innerHTML = `${head}
@@ -100,11 +106,11 @@ export async function asphaltKmView(main, head) {
     let pick = o;
     pickOnMap(box, o, (p) => (pick = p)).then(() => { const b = document.createElement('div'); b.className = 'row'; b.style.gap = '8px'; b.innerHTML = '<button class="btn pri sm" id="ak-use">ใช้จุดนี้เป็นหน้างาน</button><button class="btn sm" id="ak-cancel">ปิดแผนที่</button>'; box.appendChild(b); $('#ak-use').onclick = () => (pick ? setO(pick) : toast('แตะบนแผนที่เพื่อปักหมุดก่อน', 'err')); $('#ak-cancel').onclick = () => (box.innerHTML = ''); }).catch((e) => toast(e.message, 'err'));
   };
-  if ($('#ak-re')) $('#ak-re').onclick = async (e) => { busy(e.currentTarget); await measure(true); redraw(); };
+  if ($('#ak-re')) $('#ak-re').onclick = async (e) => { busy(e.currentTarget); await measure(true, bkkPlant()); redraw(); };
   $('#ak-fuel').onchange = (e) => { ui.price = e.target.value.trim(); redraw(); };
   on(main, '[data-fp]', 'click', (e, b) => { ui.price = b.dataset.fp; redraw(); });
   on(main, '#ak-truck button', 'click', (e, b) => { ui.truck = b.dataset.v; redraw(); });
-  on(main, '[data-km]', 'click', (e, b) => kmDialog(plants().find((s) => s.source_id === b.dataset.km), redraw));
+  on(main, '[data-km]', 'click', (e, b) => kmDialog(allPlants().find((s) => s.source_id === b.dataset.km), redraw));
   const send = (list) => {
     addTransportRows(list.map((r) => ({ e: { key: 'ยางแอสฟัลต์|' + r.n, src: r.bc.e.src, unit: r.bc.e.unit }, km: r.best.k.km, place: r.best.s.name })));
     toast(`เพิ่ม ${list.length} รายการในหน้า ค่าขนส่ง แล้ว${ui.label ? ' • ' + ui.label : ''}`);
@@ -117,10 +123,10 @@ export async function asphaltKmView(main, head) {
   bindEditor(main, redraw);
 
   // คำนวณระยะที่ยังขาด (ครั้งเดียวต่อหน้างาน) แล้ววาดใหม่
-  if (o && !measuring && plants().some((s) => hasLL(s) && !kmOf(s.source_id))) {
+  if (o && !measuring && allPlants().some((s) => hasLL(s) && !kmOf(s.source_id))) {
     const tag = document.createElement('div'); tag.className = 'note grey'; tag.innerHTML = '<span class="spin"></span> กำลังคำนวณระยะทางถนนไปทุกโรงงานยาง…';
     $('.page-head', main).after(tag);
-    measuring = measure(false).finally(() => (measuring = null));
+    measuring = measure(false, bkkPlant()).finally(() => (measuring = null));
     if (await measuring) redraw(); else tag.remove();
   }
 }

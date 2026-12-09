@@ -39,9 +39,9 @@ function putKm(sid, v) {
 }
 const line = (a, b) => { const R = 6371, rad = Math.PI / 180, dLat = (b.lat - a.lat) * rad, dLng = (b.lng - a.lng) * rad, x = Math.sin(dLat / 2) ** 2 + Math.cos(a.lat * rad) * Math.cos(b.lat * rad) * Math.sin(dLng / 2) ** 2; return 2 * R * Math.asin(Math.sqrt(x)); };
 /** ระยะทางถนนจากจุดกึ่งกลางไปทุกแหล่งที่ยังไม่มีระยะ — OSRM ตารางเดียว (ต้นทาง 1 จุด → ปลายทางหลายจุด) • เรียกไม่ได้ใช้เส้นตรง × 1.3 แทน (มีป้าย "≈") */
-async function measure(force) {
+async function measure(force, extra = []) {   // extra = จุดเสมือนที่ไม่อยู่ในบัญชีแหล่ง (เช่น ราคากลางกรุงเทพฯ ในหน้าเทียบระยะทางยาง)
   const o = ui.o; if (!o) return 0;
-  const list = sources().filter(hasLL).filter((s) => force ? (kmOf(s.source_id) || {}).by !== 'manual' : !kmOf(s.source_id));
+  const list = sources().concat(extra).filter(hasLL).filter((s) => force ? (kmOf(s.source_id) || {}).by !== 'manual' : !kmOf(s.source_id));
   if (!list.length) return 0;
   let ok = 0;
   for (let i = 0; i < list.length; i += 90) {
