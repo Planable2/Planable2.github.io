@@ -1,6 +1,6 @@
 // ===== โหมดสาธิต: เลียนแบบ API ของ Apps Script ด้วยข้อมูลตัวอย่างในเครื่อง (localStorage) =====
 // โครงตาราง/ชื่อคอลัมน์ตรงกับไฟล์ ฐานข้อมูล_ระบบงานฝ่ายแผนงาน.xlsx ทุกตัว
-const KEY = 'plan-app-demo-v5';
+const KEY = 'plan-app-demo-v7';
 const pad = (n, l = 4) => String(n).padStart(l, '0');
 const nowIso = () => { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth() + 1, 2)}-${pad(d.getDate(), 2)}T${pad(d.getHours(), 2)}:${pad(d.getMinutes(), 2)}:00`; };
 const T = (v) => v === true || v === 'TRUE';
@@ -23,7 +23,7 @@ function seed() {
     cfg_DocKinds: [['D01', 'หนังสือประชุม', 'ประชุม/{ปี}/{เดือน}', 'ประชุม'], ['D02', 'แผนงาน', 'แผนงาน/{ปีงบ}/{หน่วยงาน}', 'แผนงาน'], ['D03', 'ราคาสืบ', 'ราคาสืบ/{ปี}/{เดือน}', 'ไม่ผูก'], ['D04', 'งานสั่งการ', 'งานสั่งการ/{ปี}', 'งานสั่งการ'], ['D05', 'เอกสารทั่วไป', 'ทั่วไป/{ปี}', 'ไม่ผูก']]
       .map((r) => ({ kind_id: r[0], name: r[1], drive_folder: r[2], link_to: r[3], active: true })),
     cfg_Roles: [['หัวหน้า', 1, 0, 1, 1, 1, 1, 1], ['ธุรการ', 1, 1, 0, 1, 1, 1, 1], ['วิศวกร', 1, 1, 1, 0, 0, 1, 1], ['นายช่าง', 1, 1, 1, 0, 0, 1, 0], ['เจ้าหน้าที่', 1, 0, 0, 0, 0, 0, 0],
-      ['พนักงานบริการ', 1, 0, 0, 0, 0, 1, 0, 'files'], ['ลูกจ้างชั่วคราว (พขร.)', 1, 0, 0, 0, 0, 0, 0, 'trips'], ['ผู้เยี่ยมชม', 0, 0, 0, 0, 0, 0, 0, 'none']]
+      ['พนักงานบริการ', 1, 0, 0, 0, 0, 1, 0, 'files'], ['ลูกจ้างชั่วคราว (พขร.)', 1, 0, 0, 0, 0, 0, 0, 'trips'], ['ผู้เยี่ยมชม', 0, 0, 0, 0, 0, 0, 0, 'none'], ['สมาชิกแขวง', 0, 0, 0, 0, 0, 0, 0, 'none']]
       .map((r) => ({ role: r[0], view_internal: !!r[1], edit_plan: !!r[2], update_status: !!r[3], manage_meeting: !!r[4], record_order: !!r[5], classify_file: !!r[6], edit_price: !!r[7], badge: r[8] || 'meetings' })),
     cfg_MatItems: [
       ['A01', 'AC 60/70', '1505010101500000'], ['A02', 'AC 40/50', '1505010101600000'], ['A03', 'PARA AC', ''], ['A04', 'MC-70', '1505010300400000'], ['A05', 'PMA', '1505010400400000'],
@@ -47,8 +47,11 @@ function seed() {
     ['P06', '[ธุรการ]', 'แอน', 'เจ้าพนักงานธุรการ', 'ธุรการ', av('d'), 'ann.s', '083-222-4455', '1201', 'ann.s@doh.go.th', false],
     ['P07', '[พนักงานบริการ]', 'นิด', 'พนักงานบริการ', 'พนักงานบริการ', av('s1'), 'service.p', '084-333-6677', '1215', '', false, 'active', true],
     ['P08', '[พขร.]', 'เอก', 'ลูกจ้างชั่วคราว (พนักงานขับรถ)', 'ลูกจ้างชั่วคราว (พขร.)', '', 'driver.p', '', '1216', '', false, 'active', true],
-    ['G01', 'ผู้เยี่ยมชม สทล.', '', '—', 'ผู้เยี่ยมชม', '', 'guest.region', '', '', '', false]
-  ].map((r) => ({ user_id: r[0], full_name: r[1], nickname: r[2], position: r[3], role: r[4], line_picture_url: r[5], username: r[6], phone: r[7], ext: r[8], email: r[9], is_admin: r[10], status: r[11] || 'active', has_line: !r[12] && r[4] !== 'ผู้เยี่ยมชม', _pw: r[6] ? 'demo1234' : '' }));
+    ['G01', 'ผู้เยี่ยมชม สทล.', '', '—', 'ผู้เยี่ยมชม', '', 'guest.region', '', '', '', false],
+    // สมาชิกแขวง (รหัส K • สังกัดแขวง) — แยกจากบุคลากรส่วนแผนงาน
+    ['K0001', '[เจ้าหน้าที่แขวง 1]', 'บี', 'นายช่างโยธาปฏิบัติงาน', 'สมาชิกแขวง', '', 'khwaeng1', '082-000-1111', '', '', false, 'active', true, 'แขวง 1'],
+    ['K0002', '[เจ้าหน้าที่แขวง 3]', '', 'วิศวกรโยธาปฏิบัติการ', 'สมาชิกแขวง', '', 'khwaeng3', '', '', '', false, 'pending', true, 'แขวง 3']
+  ].map((r) => ({ user_id: r[0], full_name: r[1], nickname: r[2], position: r[3], role: r[4], line_picture_url: r[5], username: r[6], phone: r[7], ext: r[8], email: r[9], is_admin: r[10], status: r[11] || 'active', has_line: !r[12] && r[4] !== 'ผู้เยี่ยมชม', _pw: r[6] ? 'demo1234' : '', unit: r[13] || '', can_edit_price: ['P01', 'P02', 'P03', 'P06'].includes(r[0]) }));
 
   // แผนงาน 3 ปี (อัลกอริทึมเดียวกับหน้าต้นแบบ)
   const BASE = [12, 5, 3, 6, 9, 3, 2], PEND = [3, 1, 0, 4, 0, 4, 4], SCALE = { 2568: 0.8, 2569: 0.9, 2570: 1 };
@@ -136,7 +139,15 @@ function seed() {
   ].map((r) => ({ file_id: r[0], name: r[1], ext: r[2], size_bytes: r[3], sent_by: r[4], sent_at: d(r[5]) + 'T10:00:00', category: r[6], link_type: r[7], link_id: r[8], drive_file_id: '', drive_url: 'https://drive.google.com/', line_message_id: '' }));
   const Fuel = [];
   const PROV = [['แพร่', 32.94, 37.75], ['น่าน', 33.14, 37.95], ['พะเยา', 33.04, 37.85], ['เชียงราย', 33.09, 37.90], ['กรุงเทพฯ', 32.04, 36.85]];
-  for (let i = 14; i >= 0; i--) PROV.forEach((p) => { const dd = d(-i), w = Math.sin(i / 3) * 0.3; Fuel.push({ date: dd, province: p[0], fuel: 'ดีเซล', price: +(p[1] - w).toFixed(2), source: 'ตัวอย่าง' }, { date: dd, province: p[0], fuel: 'แก๊สโซฮอล์ 95', price: +(p[2] + w).toFixed(2), source: 'ตัวอย่าง' }); });
+  // ย้อนหลัง 12 เดือน แบบ PTT OR (บันทึกเฉพาะวันที่ราคาเปลี่ยน ~ทุก 4–9 วัน) • วันนี้มีราคาทุกจังหวัด
+  const FT = [['ดีเซล', 1, 0.9], ['แก๊สโซฮอล์ 95', 2, 1.1], ['แก๊สโซฮอล์ 91', 2, 0.75], ['ดีเซล B20', 1, 0.6]];
+  const lvl = FT.map(() => 0);
+  for (let i = 365; i >= 0; i--) {
+    const change = i === 365 || i === 0 || (i * 7 + 3) % 11 === 0 || (i % 13 === 0);
+    if (!change) continue;
+    FT.forEach((f, k) => { lvl[k] = +(Math.sin(i / 41 + k) * 1.1 + Math.cos(i / 17) * 0.45 - (i / 365) * 0.6).toFixed(2); });
+    PROV.forEach((p) => FT.forEach((f, k) => Fuel.push({ date: d(-i), province: p[0], fuel: f[0], price: +(p[f[1]] + (k === 2 ? -0.37 : k === 3 ? -0.5 : 0) + lvl[k] * f[2]).toFixed(2), source: 'ตัวอย่าง' })));
+  }
   const Leaves = [
     ['LV-0001', 'P03', 'vacation', d(3), d(5), 'พักผ่อนประจำปี'],
     ['LV-0002', 'P04', 'sick', d(1), d(1), ''],
@@ -146,7 +157,8 @@ function seed() {
   const MatDocs = [], MatPrices = [], PV = ['แพร่', 'น่าน', 'พะเยา', 'เชียงราย'];
   const doc = (kind, source, period, extra, rows) => {
     const id = 'MD-' + pad(MatDocs.length + 1);
-    MatDocs.push(Object.assign({ doc_id: id, kind, source, period, doc_no: '', doc_date: '', note: '', file_url: '', created_by: 'P06', created_at: nowIso() }, extra));
+    const auto = ['พาณิชย์', 'พาณิชย์จังหวัด'].includes(source), by = auto ? 'auto' : 'P06', at = auto ? d(-1) + 'T05:12:00' : d(-3) + 'T14:25:00';
+    MatDocs.push(Object.assign({ doc_id: id, kind, source, period, doc_no: '', doc_date: '', note: '', file_url: '', created_by: by, created_at: at, updated_by: by, updated_at: at }, extra));
     rows.forEach((r) => MatPrices.push(Object.assign({ doc_id: id, area: '-', price: '', price2: '', unit: '' }, r)));
   };
   const TPSO = { 'AC 60/70': 43366.67, 'AC 40/50': 51800, 'MC-70': 51730, PMA: 62150, 'CSS-1': 36013.33, 'CRS-2': 35946.67, 'CMS-2h': 36893.33, 'CSS-1h': 42000, 'CSS-1h (EMA)': 50500, EAP: 39326.67 };
@@ -205,7 +217,10 @@ function seed() {
   const Trips = [{ trip_id: 'TR-0001', date_from: d(1), date_to: d(2), title: 'ตรวจสอบแผนงานร่วมกับแขวง', place: 'แขวงทางหลวงน่านที่ 1', members: 'P03,P04', note: 'รถราชการ', created_by: 'P03', created_at: nowIso() }];
   const RefDocs = [['RD-0001', 'Factor F', 'ตาราง Factor F (ดอกเบี้ย 6%)', 'หนังสือกรมบัญชีกลาง ด่วนที่สุด ที่ กค 0433.2/ว 481 ลว. 26 มิ.ย. 2569', 'Factor F.pdf', 'pdf', 6580902], ['RD-0002', 'ตารางค่าขนส่ง', 'ตารางค่าขนส่งวัสดุก่อสร้าง รถ 6 ล้อ / 10 ล้อ / 10 ล้อพ่วง', 'ราคาน้ำมัน 15.00–50.99 บาท/ลิตร', 'ค่าขนส่ง 10 ล้อ.pdf', 'pdf', 734500], ['RD-0003', 'ตารางค่าดำเนินการและค่าเสื่อมราคา', 'ตารางค่าดำเนินการและค่าเสื่อมราคา', 'หนังสือกรมบัญชีกลาง ที่ กค 0433.2/ว 475', 'Operation.pdf', 'pdf', 8076659]]
     .map((r) => ({ ref_id: r[0], category: r[1], title: r[2], note: r[3], url: 'https://drive.google.com/', drive_file_id: 'demo', file_name: r[4], ext: r[5], size_bytes: r[6], created_by: 'P06', created_at: nowIso() }));
-  return { cfg, db: { RefDocs, Trips, Plans, Segments, StatusLog, Meetings, MeetingAttendees, Orders: OrdersRows, OrderAssignees, Files, Users, Fuel, Leaves, MatDocs, MatPrices, MatSources, MatSourceItems }, sessions: {} };
+  // เวลาที่ดึงราคาจากเว็บส่วนกลางล่าสุด (เหมือนตาราง price_sync)
+  const sync = { fuel: { at: d(0) + 'T05:31:00', rows: 20 } };
+  ['asphalt', 'concrete', 'cement', 'steel', 'pipe'].forEach((k) => (sync[k] = { at: d(-1) + 'T05:12:00', rows: 0 }));
+  return { cfg, sync, db: { RefDocs, Trips, Plans, Segments, StatusLog, Meetings, MeetingAttendees, Orders: OrdersRows, OrderAssignees, Files, Users, Fuel, Leaves, MatDocs, MatPrices, MatSources, MatSourceItems }, sessions: {} };
 }
 
 let DB = null;
@@ -226,8 +241,23 @@ const nextId = (rows, key, prefix) => { let m = 0; rows.forEach((r) => { const s
 const upsert = (rows, key, obj) => { const i = rows.findIndex((r) => r[key] === obj[key]); if (i >= 0) { rows[i] = Object.assign({}, rows[i], obj); return rows[i]; } rows.push(obj); return obj; };
 const session = (u) => { const t = 'demo-' + Math.random().toString(36).slice(2); db().sessions[t] = u.user_id; persist(); return { token: t, user: pub(u) }; };
 
-/** เหมือน planGate ในหลังบ้าน: edit_plan = ทุกหน่วยงาน • ผู้ตรวจ = เฉพาะแขวงของตัวเอง */
+/** สมาชิกแขวง (เหมือน khUnit ในหลังบ้าน): unit ชี้ไปหน่วยงานประเภทแขวง */
+const khUnit = (u) => { if (!u || T(u.is_admin) || !u.unit) return null; const x = db().cfg.cfg_Units.find((y) => y.name === u.unit); return x && x.kind === 'แขวง' ? x : null; };
+const KH_ACTIONS = ['bootstrap', 'logout', 'updateProfile', 'changePassword', 'linkLine', 'fuelHistory'];
+/** เหมือน trimFuel ในหลังบ้าน: น้ำมัน 400 วันล่าสุด + ราคาสุดท้ายก่อนช่วงนั้น */
+function trimFuel(out) {
+  const rows = out.db.Fuel || [], cut = new Date(Date.now() - 400 * 864e5).toISOString().slice(0, 10);
+  out.meta = out.meta || {};
+  if (!rows.some((r) => r.date < cut)) { out.meta.fuel_from = ''; return; }
+  const lb = {}; rows.forEach((r) => { if (r.date < cut) { const k = r.province + '|' + r.fuel; if (!lb[k] || r.date > lb[k].date) lb[k] = r; } });
+  const keep = new Set(Object.values(lb)); out.db.Fuel = rows.filter((r) => r.date >= cut || keep.has(r)); out.meta.fuel_from = cut;
+}
+const KH_READONLY = 'บัญชีสมาชิกแขวงดูข้อมูลได้อย่างเดียว — การลงทะเบียน/แก้ไขแผนและอัปเดตสถานะทำโดยส่วนแผนงาน';
+const needPrice = (u) => { if (T(u.is_admin) || (T(u.can_edit_price) && !khUnit(u))) return; throw new Error('คุณไม่มีสิทธิ์แก้ไขราคาวัสดุ (อ่านอย่างเดียว) — ผู้ดูแลระบบเลือกผู้มีสิทธิ์ได้ที่ ตั้งค่า › ผู้ใช้และการเข้าถึง'); };
+
+/** เหมือน planGate ในหลังบ้าน: edit_plan = ทุกหน่วยงาน • ผู้ตรวจ = เฉพาะแขวงของตัวเอง • สมาชิกแขวง = อ่านอย่างเดียว */
 function planGate(u, plan) {
+  if (khUnit(u)) throw new Error(KH_READONLY);
   if (can(u, 'edit_plan')) return;
   const mine = (n) => (db().cfg.cfg_Units.find((x) => x.name === n) || {}).reviewer_id === u.user_id;
   const old = plan && plan.plan_id ? db().db.Plans.find((x) => x.plan_id === plan.plan_id) : null;
@@ -276,7 +306,7 @@ function savePlanCore(u, plan, segments, opts = {}) {
 }
 
 const ACTIONS = {
-  ping: () => ({ version: 'demo' }),
+  ping: () => ({ version: 'demo', units: db().cfg.cfg_Units.filter((u) => u.kind === 'แขวง' && u.active !== false).map((u) => u.name) }),
   login: (p) => {
     const u = db().db.Users.find((x) => x.username && x.username.toLowerCase() === String(p.username || '').trim().toLowerCase());
     if (!u || u._pw !== p.password) throw new Error('ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง (โหมดสาธิต: รหัสผ่าน demo1234)');
@@ -295,16 +325,41 @@ const ACTIONS = {
     Object.assign(u, { has_line: true, username: p.username, _pw: p.password, status: 'pending' }); persist();
     return { pending: true };
   },
+  registerKhwaeng: (p) => {
+    const D = db().db, unit = db().cfg.cfg_Units.find((x) => x.name === p.unit && x.kind === 'แขวง');
+    if (!unit) throw new Error('กรุณาเลือกแขวงที่สังกัด');
+    const fullName = String(p.full_name || '').replace(/\s+/g, ' ').trim();
+    if (fullName.length < 4) throw new Error('กรุณาใส่ชื่อ-สกุล');
+    if (!/^[A-Za-z0-9._]{4,}$/.test(String(p.username || ''))) throw new Error('ชื่อผู้ใช้ต้องเป็นภาษาอังกฤษ/ตัวเลข อย่างน้อย 4 ตัว');
+    if (D.Users.some((x) => x.username && x.username.toLowerCase() === p.username.toLowerCase())) throw new Error('ชื่อผู้ใช้นี้มีคนใช้แล้ว');
+    if (String(p.password || '').length < 8) throw new Error('รหัสผ่านอย่างน้อย 8 ตัวอักษร');
+    if (D.Users.some((x) => x.unit === unit.name && x.full_name.toLowerCase() === fullName.toLowerCase())) throw new Error(`มีชื่อ ${fullName} ใน ${unit.name} แล้ว`);
+    const id = nextId(D.Users, 'user_id', 'K');
+    D.Users.push({ user_id: id, full_name: fullName, nickname: '', position: String(p.position || '').trim(), role: 'สมาชิกแขวง', line_picture_url: '', username: p.username, phone: String(p.phone || '').trim(), ext: '', email: '', is_admin: false, status: 'pending', has_line: !!p.idToken, _pw: p.password, unit: unit.name, can_edit_price: false });
+    persist(); return { pending: true, user_id: id };
+  },
   bootstrap: (p, u) => {
-    const C = db().cfg, D = db().db, internal = can(u, 'view_internal');
-    const out = { user: pub(u), perms: role(u), cfg: {}, db: {} };
+    const C = db().cfg, D = db().db, internal = can(u, 'view_internal'), kh = khUnit(u);
+    const out = { user: pub(u), perms: Object.assign({}, role(u), { edit_price: T(u.is_admin) || (internal && T(u.can_edit_price)) }), cfg: {}, db: {}, meta: { sync: db().sync || {} } };
+    if (kh) {
+      out.perms = { role: u.role, view_internal: false, edit_plan: false, update_status: false, manage_meeting: false, record_order: false, classify_file: false, edit_price: false, badge: 'none' };
+      out.user.scope = 'khwaeng'; out.user.unit_kind = 'แขวง';
+      ['cfg_Units', 'cfg_Offices', 'cfg_Rounds', 'cfg_Status', 'cfg_MatItems'].forEach((t) => (out.cfg[t] = C[t]));
+      out.cfg.cfg_Settings = C.cfg_Settings.filter((r) => /fiscal|fuel/.test(r.key));
+      ['Plans', 'Segments', 'StatusLog', 'KmLog', 'Fuel', 'MatDocs', 'MatPrices', 'MatSources', 'MatSourceItems'].forEach((t) => (out.db[t] = D[t] || []));
+      const khSet = new Set(C.cfg_Units.filter((x) => x.kind === 'แขวง').map((x) => x.name));
+      out.db.Users = D.Users.filter((x) => x.status === 'active' && x.role !== 'ผู้เยี่ยมชม' && (!khSet.has(x.unit) || x.unit === kh.name))
+        .map((x) => ({ user_id: x.user_id, full_name: x.full_name, nickname: x.nickname, position: x.position, role: x.role, line_picture_url: x.line_picture_url, unit: x.unit || '', is_admin: false, status: x.status }));
+      trimFuel(out); return JSON.parse(JSON.stringify(out));
+    }
     Object.keys(C).forEach((t) => { if (internal || ['cfg_Units', 'cfg_Offices', 'cfg_Rounds', 'cfg_Status'].includes(t)) out.cfg[t] = C[t]; });
     if (!internal) { out.db = { Plans: D.Plans, Segments: D.Segments, StatusLog: D.StatusLog.map((l) => ({ log_id: l.log_id, plan_id: l.plan_id, to_status: l.to_status })) }; return JSON.parse(JSON.stringify(out)); }
     Object.keys(D).forEach((t) => (out.db[t] = D[t]));
     out.db.Users = D.Users.map(pub);
-    return JSON.parse(JSON.stringify(out));
+    trimFuel(out); return JSON.parse(JSON.stringify(out));
   },
   logout: (p) => { delete db().sessions[p.token]; persist(); return { ok: true }; },
+  fuelHistory: () => ({ rows: JSON.parse(JSON.stringify(db().db.Fuel || [])) }),
   savePlan: (p, u) => { planGate(u, p.plan); const r = savePlanCore(u, p.plan, p.segments || []); persist(); return r; },
   bulkPlans: (p, u) => { (p.items || []).forEach((it) => planGate(u, it.plan)); const saved = (p.items || []).map((it) => savePlanCore(u, it.plan, it.segments || [], { kmNote: 'นำเข้าไฟล์' + (p.file ? ' ' + String(p.file).slice(0, 80) : '') })); persist(); return { saved }; },
   editKm: (p, u) => {
@@ -335,6 +390,7 @@ const ACTIONS = {
     unit.reviewer_id = p.reviewer_id || ''; persist(); return { unit };
   },
   changeStatus: (p, u) => {
+    if (khUnit(u)) throw new Error(KH_READONLY);
     need(u, 'view_internal', 'ผู้เยี่ยมชมอัปเดตสถานะแผนไม่ได้');
     const D = db().db, plan = D.Plans.find((x) => x.plan_id === p.plan_id);
     if (!plan) throw new Error('ไม่พบแผน');
@@ -406,7 +462,7 @@ const ACTIONS = {
     D.Leaves = D.Leaves.filter((x) => x.leave_id !== row.leave_id); persist(); return { leave_id: row.leave_id };
   },
   saveMatDoc: (p, u) => {
-    need(u, 'edit_price', 'บทบาทของคุณกรอกราคาวัสดุไม่ได้');
+    needPrice(u);
     const D = db().db, d = Object.assign({}, p.doc), AUTO = ['พาณิชย์', 'พาณิชย์จังหวัด'];
     d.source = String(d.source || '').trim();
     if (!d.source) throw new Error('กรุณาระบุแหล่งราคา');
@@ -418,6 +474,7 @@ const ACTIONS = {
     const dup = D.MatDocs.find((x) => x.kind === d.kind && x.source === d.source && x.period === d.period);
     if (dup && dup.doc_id !== d.doc_id) throw new Error(`มีราคาของ ${d.source} ${d.kind !== 'quarry' ? 'เดือน' : 'วันที่'}นี้แล้ว — กดแก้ไขแทน`);
     if (!d.doc_id) { d.doc_id = nextId(D.MatDocs, 'doc_id', 'MD-'); d.created_by = u.user_id; d.created_at = nowIso(); }
+    d.updated_by = u.user_id; d.updated_at = nowIso();
     const saved = upsert(D.MatDocs, 'doc_id', d);
     D.MatPrices = D.MatPrices.filter((x) => x.doc_id !== d.doc_id).concat(rows.map((r) => Object.assign({ doc_id: d.doc_id }, r)));
     persist(); return { doc: saved, prices: D.MatPrices.filter((x) => x.doc_id === d.doc_id) };
@@ -443,7 +500,7 @@ const ACTIONS = {
   deleteRefDoc: (p) => { const D = db().db; D.RefDocs = (D.RefDocs || []).filter((x) => x.ref_id !== p.ref_id); persist(); return { ref_id: p.ref_id }; },
   deleteTrip: (p) => { const D = db().db; D.Trips = (D.Trips || []).filter((x) => x.trip_id !== p.trip_id); persist(); return { trip_id: p.trip_id }; },
   saveMatSources: (p, u) => {
-    need(u, 'edit_price', 'บทบาทของคุณแก้ไขแหล่งวัสดุไม่ได้');
+    needPrice(u);
     const D = db().db; D.MatSources = D.MatSources || [];
     const KINDS = ['หิน', 'ดิน/ลูกรัง', 'ทราย', 'ท่อ คสล.', 'ยางแอสฟัลต์', 'ศาลากลาง', 'อื่นๆ'], has = (v) => v !== '' && v !== null && v !== undefined;
     if (!(p.sources || []).length) throw new Error('ไม่มีแหล่งวัสดุที่จะบันทึก');
@@ -479,7 +536,7 @@ const ACTIONS = {
     persist(); return { sources: out, items: I };
   },
   saveMatSourceItems: (p, u) => {
-    need(u, 'edit_price', 'บทบาทของคุณแก้ไขรายการวัสดุไม่ได้');
+    needPrice(u);
     const D = db().db, I = D.MatSourceItems = D.MatSourceItems || [], renames = [];
     if (!(p.items || []).length) throw new Error('ไม่มีรายการที่จะบันทึก');
     (p.items || []).forEach((x) => {
@@ -502,7 +559,7 @@ const ACTIONS = {
     persist(); return { items: I, sources };
   },
   deleteMatSourceItem: (p, u) => {
-    need(u, 'edit_price', 'บทบาทของคุณแก้ไขรายการวัสดุไม่ได้');
+    needPrice(u);
     const D = db().db, I = D.MatSourceItems || [], it = I.find((i) => i.item_id === p.item_id);
     if (!it) throw new Error('ไม่พบรายการ');
     const ps = (s) => { try { return JSON.parse(s.prices || '[]'); } catch (e) { return []; } };
@@ -512,11 +569,11 @@ const ACTIONS = {
     D.MatSourceItems = I.filter((i) => i !== it); persist(); return { item_id: it.item_id, sources: used };
   },
   deleteMatSource: (p, u) => {
-    need(u, 'edit_price', 'บทบาทของคุณแก้ไขแหล่งวัสดุไม่ได้');
+    needPrice(u);
     const D = db().db; D.MatSources = (D.MatSources || []).filter((x) => x.source_id !== p.source_id); persist(); return { source_id: p.source_id };
   },
   deleteMatDoc: (p, u) => {
-    need(u, 'edit_price', 'บทบาทของคุณกรอกราคาวัสดุไม่ได้');
+    needPrice(u);
     const D = db().db, x = D.MatDocs.find((y) => y.doc_id === p.doc_id);
     if (!x) throw new Error('ไม่พบเอกสารราคา');
     if (['พาณิชย์', 'พาณิชย์จังหวัด'].includes(x.source)) throw new Error('ราคาที่ระบบดึงอัตโนมัติลบไม่ได้');
@@ -526,11 +583,37 @@ const ACTIONS = {
   classifyFile: (p, u) => { need(u, 'classify_file', 'บทบาทของคุณจัดหมวดไฟล์ไม่ได้'); const f = db().db.Files.find((x) => x.file_id === p.file_id); Object.assign(f, { category: p.category || '', link_type: p.link_type || '', link_id: p.link_id || '' }); persist(); return { file: f }; },
   updateProfile: (p, u) => { const f = p.fields || {}; ['nickname', 'phone', 'ext', 'email'].forEach((k) => { if (k in f) u[k] = String(f[k] || '').trim(); }); if (u.email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(u.email)) throw new Error('รูปแบบอีเมลไม่ถูกต้อง'); persist(); return { user: pub(u) }; },
   changePassword: (p, u) => { if (u._pw && u._pw !== p.current) throw new Error('รหัสผ่านปัจจุบันไม่ถูกต้อง'); if (String(p.next || '').length < 8) throw new Error('รหัสผ่านใหม่อย่างน้อย 8 ตัวอักษร'); u._pw = p.next; persist(); return { ok: true }; },
-  approveUser: (p, u) => { if (!T(u.is_admin)) throw new Error('เฉพาะผู้ดูแลระบบเท่านั้น'); const x = db().db.Users.find((y) => y.user_id === p.user_id); if (p.approve) Object.assign(x, { status: 'active' }); else Object.assign(x, { status: 'active', has_line: false, username: '', _pw: '' }); persist(); return { user: pub(x) }; },
+  approveUser: (p, u) => {
+    if (!T(u.is_admin)) throw new Error('เฉพาะผู้ดูแลระบบเท่านั้น');
+    const D = db().db, x = D.Users.find((y) => y.user_id === p.user_id);
+    if (!p.approve && /^K\d+$/.test(p.user_id)) { D.Users = D.Users.filter((y) => y !== x); persist(); return { user: null, removed: p.user_id }; }
+    if (p.approve) Object.assign(x, { status: 'active' }); else Object.assign(x, { status: 'active', has_line: false, username: '', _pw: '' }); persist(); return { user: pub(x) };
+  },
+  exportAll: (p, u) => {   // เหมือนหลังบ้าน: ทุกตารางเป็น JSON ไม่มีรหัสผ่าน
+    if (!T(u.is_admin)) throw new Error('เฉพาะผู้ดูแลระบบเท่านั้น');
+    const tables = JSON.parse(JSON.stringify(Object.assign({}, db().cfg, db().db)));
+    (tables.Users || []).forEach((x) => { delete x._pw; delete x.password_hash; });
+    const counts = Object.fromEntries(Object.entries(tables).map(([k, v]) => [k, Array.isArray(v) ? v.length : 0]));
+    const at = new Date().toISOString(), n = Object.values(counts).reduce((a, b) => a + b, 0);
+    db().sync = Object.assign({}, db().sync, { backup: { at, rows: n } }); persist();
+    return { file: `Planable2-สำรองข้อมูล-${at.slice(0, 10)}.json`, backup: { app: 'Planable2 (สาธิต)', at, counts, tables } };
+  },
+  setPriceEditors: (p, u) => {
+    if (!T(u.is_admin)) throw new Error('เฉพาะผู้ดูแลระบบเท่านั้น');
+    const ids = new Set(p.user_ids || []);
+    db().db.Users.forEach((x) => { x.can_edit_price = ids.has(x.user_id) && !khUnit(x) && x.role !== 'ผู้เยี่ยมชม'; });
+    persist(); return { users: db().db.Users.map(pub) };
+  },
   saveUser: (p, u) => {
     if (!T(u.is_admin)) throw new Error('เฉพาะผู้ดูแลระบบเท่านั้น');
     const D = db().db, x = Object.assign({}, p.user);
-    if (!x.user_id) x.user_id = nextId(D.Users, 'user_id', x.role === 'ผู้เยี่ยมชม' ? 'G' : 'P');
+    if ('unit' in x) {
+      const unit = db().cfg.cfg_Units.find((y) => y.name === x.unit);
+      if (x.unit && !unit) throw new Error('ไม่รู้จักหน่วยงาน ' + x.unit);
+      if (unit && unit.kind !== 'แขวง') x.unit = '';
+      if (unit && unit.kind === 'แขวง') { if (T(x.is_admin)) throw new Error('สมาชิกแขวงเป็นผู้ดูแลระบบไม่ได้'); x.can_edit_price = false; }
+    }
+    if (!x.user_id) x.user_id = nextId(D.Users, 'user_id', x.unit ? 'K' : x.role === 'ผู้เยี่ยมชม' ? 'G' : 'P');
     if (T(x.is_admin)) D.Users.forEach((y) => { if (y.user_id !== x.user_id) y.is_admin = false; });
     if (p.password) x._pw = p.password;
     const saved = upsert(D.Users, 'user_id', x); persist(); return { user: pub(saved) };
@@ -539,12 +622,13 @@ const ACTIONS = {
 };
 
 export function demoCall(body) {
-  const pubActions = ['ping', 'login', 'lineLogin', 'lineRegister'];
+  const pubActions = ['ping', 'login', 'lineLogin', 'lineRegister', 'registerKhwaeng'];
   const fn = ACTIONS[body.action];
   if (!fn) throw new Error('ไม่รู้จักคำสั่ง ' + body.action);
   if (pubActions.includes(body.action)) return JSON.parse(JSON.stringify(fn(body)));
   const uid = db().sessions[body.token];
   const u = uid && db().db.Users.find((x) => x.user_id === uid);
   if (!u) { const e = new Error('กรุณาเข้าสู่ระบบใหม่'); e.auth = true; throw e; }
+  if (!KH_ACTIONS.includes(body.action) && khUnit(u)) throw new Error(KH_READONLY);
   return JSON.parse(JSON.stringify(fn(body, u)));
 }

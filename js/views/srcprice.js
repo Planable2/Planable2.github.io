@@ -1,9 +1,9 @@
 // ===== ราคาวัสดุ › ราคาสืบจากแหล่ง: ราคาดิบที่สืบจากโรงโม่ / บ่อดิน / ท่าทราย / โรงท่อ (ตาราง mat_sources) =====
 // แยกจาก "วัสดุจากแหล่ง" (ราคามติที่ประชุม) • แถวสีเหลือง = ราคามติของจังหวัดนั้น ไว้เทียบ
-import { S, can } from '../store.js';
+import { S, canPrice } from '../store.js';
 import { call } from '../api.js';
 import { esc, $, $$, on, num, iso, today, thDate, uniq, loadXLSX } from '../util.js';
-import { toast, icon, empty, modal, modalHead, closeModal, busy } from '../ui.js';
+import { toast, icon, empty, modal, modalHead, closeModal, busy, stamp, hint } from '../ui.js';
 import { SRC_KINDS, srcItems, srcPrices, meetLink, meetNames, meetingPrices, srcProvince, materialCatalog } from './prices.js';
 import { KIND_LABEL, sourceForm, importDialog } from './srccmp.js';
 
@@ -21,7 +21,7 @@ const groupKey = (s) => s.area || srcProvince(s) || 'ไม่ระบุแข
 const groupLabel = (k, list) => (list[0].area ? 'แขวงทางหลวง' + k : srcProvince(list[0]) ? 'จ.' + k : k);
 
 export function surveyView(main, head) {
-  const all = S.db.MatSources || [], edit = can('edit_price');
+  const all = S.db.MatSources || [], edit = canPrice();
   const cnt = (k) => all.filter((s) => s.kind === k).length;
   if (!SRC_KINDS.includes(ui.kind)) ui.kind = SRC_KINDS.find(cnt) || 'หิน';
   const kind = ui.kind, ofKind = all.filter((s) => s.kind === kind);
@@ -37,6 +37,7 @@ export function surveyView(main, head) {
   const MP = kind === 'ท่อ คสล.' ? {} : meetingPrices();
   const links = cols.map((c) => meetLink(c));
   const dates = uniq(list.map((s) => s.price_date).filter(Boolean)).sort();
+  const last = ofKind.filter((s) => s.updated_at).sort((a, b) => (a.updated_at < b.updated_at ? 1 : -1))[0];   // แก้ราคาล่าสุดเมื่อ
   const groups = uniq(list.map(groupKey)).map((k) => ({ k, list: list.filter((s) => groupKey(s) === k) }));
 
   // หัวตาราง
@@ -74,8 +75,10 @@ export function surveyView(main, head) {
   }).join('');
 
   main.innerHTML = `${head}
-  <div class="page-head"><div class="t"><h1>ราคาสืบจากแหล่ง • ${esc(KIND_LABEL[kind])}</h1><span class="muted small">ราคาดิบที่สืบจากแหล่งวัสดุจริง (ไม่รวม VAT ไม่รวมค่าขนส่ง) — แยกจาก "วัสดุจากแหล่ง" ซึ่งเป็นราคามติที่ประชุม • <b style="color:#0058B0">สีน้ำเงิน</b> = ถูกสุดในแขวง • <span style="background:var(--gold-soft);color:var(--gold-ink);padding:0 4px;border-radius:4px">แถวสีเหลือง</span> = ราคามติของจังหวัดนั้น (ชี้ที่ราคาเพื่อดูส่วนต่าง)${dates.length ? ` • ราคา ณ ${dates.length > 1 ? thDate(dates[0]) + ' – ' + thDate(dates[dates.length - 1]) : thDate(dates[0])}` : ''}</span></div>
+  <div class="page-head"><div class="t"><h1>ราคาสืบจากแหล่ง <span class="h-sub">${esc(KIND_LABEL[kind])}</span></h1><span class="muted small">ราคาที่ไปสืบจากแหล่งวัสดุจริง${dates.length ? ` ณ ${dates.length > 1 ? thDate(dates[0]) + ' – ' + thDate(dates[dates.length - 1]) : thDate(dates[0])}` : ''}</span>
+      ${hint(['ราคาไม่รวม VAT และค่าขนส่ง', 'เป็นคนละชุดกับหน้า "วัสดุจากแหล่ง" ซึ่งเป็นราคาตามมติที่ประชุม', 'ตัวเลข<b style="color:#0058B0">สีน้ำเงิน</b>คือราคาที่ถูกที่สุดในแขวง', '<span style="background:var(--gold-soft);color:var(--gold-ink);padding:0 4px;border-radius:4px">แถวสีเหลือง</span>คือราคามติของจังหวัดนั้น ชี้ที่ราคาเพื่อดูส่วนต่าง'])}</div>
     <a class="btn" href="#/check/source">${icon('pin', 16)}เทียบระยะทาง</a></div>
+  <div class="row wrap stamps">${last ? stamp(last.updated_at, { by: last.updated_by }) : stamp('')}</div>
   <div class="row wrap" style="gap:8px;align-items:center">
     <div class="seg-ctl" id="sv-kind">${SRC_KINDS.map((k) => `<button data-k="${esc(k)}" class="${k === kind ? 'on' : ''}">${esc(KIND_LABEL[k])} ${cnt(k)}</button>`).join('')}</div>
     <span class="grow"></span>
@@ -144,7 +147,7 @@ function mergeSources(list, items) {
 
 /* ---------- บัญชีรายการวัสดุ: เพิ่ม / เปลี่ยนชื่อ / หน่วย / ลำดับ / เทียบราคามติ / ปิดใช้ ---------- */
 function itemsDialog(kind, redraw) {
-  const edit = can('edit_price');
+  const edit = canPrice();
   const used = (name) => (S.db.MatSources || []).filter((s) => s.kind === kind && srcPrices(s).some((p) => p.item === name)).length;
   const fresh = () => srcItems(kind).map((i) => ({ ...i, orig: i.name }));
   let rows = fresh();

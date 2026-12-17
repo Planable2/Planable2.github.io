@@ -1,5 +1,5 @@
 // ===== ปฏิทินวันลา =====
-import { S, cfg, userOf } from '../store.js';
+import { S, cfg, userOf, staff } from '../store.js';
 import { call } from '../api.js';
 import { esc, $, $$, on, toDate, iso, today, TH_MONTH_FULL, TH_DOW, thDate, truthy } from '../util.js';
 import { modal, modalHead, closeModal, toast, busy, avatar, icon, empty, calTabs } from '../ui.js';
@@ -18,7 +18,7 @@ export function view(main, arg, app) {
   const weeks = days[35].getMonth() !== ui.m ? 5 : 6;
   const byDay = {}; days.slice(0, weeks * 7).forEach((dd) => { const k = iso(dd); byDay[k] = S.db.Leaves.filter((l) => within(k, l)); });
   main.innerHTML = `${calTabs('leaves')}
-  <div class="page-head"><div class="t"><h1>${TH_MONTH_FULL[ui.m]} ${ui.y + 543}</h1><span class="muted small">ปฏิทินวันลา — บันทึกวันลาของตัวเอง ดูภาพรวมทั้งส่วน</span></div>
+  <div class="page-head"><div class="t"><h1>${TH_MONTH_FULL[ui.m]} ${ui.y + 543}</h1><span class="muted small">บันทึกวันลาของตัวเอง และดูว่าใครลาวันไหน</span></div>
     <div class="row"><button class="icon-btn" id="lv-prev" aria-label="เดือนก่อน">${icon('back')}</button><button class="btn sm" id="lv-today">วันนี้</button><button class="icon-btn" id="lv-next" aria-label="เดือนถัดไป">${icon('chev')}</button></div>
     <button class="btn pri" id="lv-add">${icon('plus', 16)}ลงวันลา</button></div>
   <div class="legend">${kinds().map((k) => `<span><i style="background:${esc(k.color)}"></i>${esc(k.name)}</span>`).join('')}</div>
@@ -64,7 +64,7 @@ function remove(id, app) {
 function form(l, app) {
   const isNew = !l;
   const elevated = S.user.is_admin === true || S.user.role === 'หัวหน้า' || S.user.role === 'ธุรการ';
-  const people = S.db.Users.filter((u) => u.role !== 'ผู้เยี่ยมชม' && u.status !== 'locked');
+  const people = staff();
   const f = l ? { ...l } : { user_id: S.user.user_id, kind: (kinds()[0] || {}).kind_id || '', date_from: ui.sel || iso(today()), date_to: ui.sel || iso(today()), note: '' };
   const draw = (dlg) => {
     dlg.innerHTML = `${modalHead(isNew ? 'ลงวันลา' : 'แก้ไขวันลา')}

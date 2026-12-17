@@ -1,10 +1,10 @@
 // ===== สถานะของแอป + คำนวณค่าที่ได้จากข้อมูลชุดเดียว =====
 import { truthy, toDate, today, fiscalYear, by, iso } from './util.js';
 
-export const S = { user: null, perms: {}, cfg: {}, db: {}, ui: {} };
+export const S = { user: null, perms: {}, cfg: {}, db: {}, ui: {}, meta: {} };
 
 export function load(data) {
-  S.user = data.user; S.perms = data.perms || {}; S.cfg = data.cfg || {};
+  S.user = data.user; S.perms = data.perms || {}; S.cfg = data.cfg || {}; S.meta = data.meta || {};
   S.db = Object.assign({ Plans: [], Segments: [], StatusLog: [], Meetings: [], MeetingAttendees: [], Orders: [], OrderAssignees: [], Files: [], Users: [], Fuel: [], Leaves: [], Trips: [], RefDocs: [], KmLog: [], MatDocs: [], MatPrices: [] }, data.db || {});
   cache = null;
 }
@@ -12,9 +12,19 @@ let cache = null;
 export const invalidate = () => { cache = null; };
 
 export const cfg = (t) => (S.cfg['cfg_' + t] || []);
-export const isGuest = () => !truthy(S.perms.view_internal) && !truthy(S.user?.is_admin);
+/** สมาชิกแขวง: หลังบ้านบอกมาใน bootstrap (user.scope) — เห็นเฉพาะ หน้าแรก/ทะเบียนแผน/ตรวจแผน/ราคาวัสดุ */
+export const isKh = () => S.user?.scope === 'khwaeng';
+export const myUnit = () => (isKh() ? S.user.unit : '');
+export const isGuest = () => !truthy(S.perms.view_internal) && !truthy(S.user?.is_admin) && !isKh();
 export const isAdmin = () => truthy(S.user?.is_admin);
 export const can = (k) => isAdmin() || truthy(S.perms[k]);
+/** แก้ไขราคาวัสดุได้ไหม (ผู้ดูแลระบบเลือกรายคน — หลังบ้านส่งมาใน perms.edit_price) */
+export const canPrice = () => !isKh() && can('edit_price');
+/** ผู้ใช้คนนี้เป็นสมาชิกแขวงไหม (ดูจากสังกัด) • staff() = บุคลากรส่วนแผนงาน (ไม่รวมสมาชิกแขวง/ผู้เยี่ยมชม) ใช้ในตัวเลือกผู้เข้าประชุม ผู้รับมอบงาน ผู้ตรวจ */
+export const isKhUser = (u) => !!u && !!u.unit && (cfg('Units').find((x) => x.name === u.unit) || {}).kind === 'แขวง';
+export const staff = (all = false) => (S.db.Users || []).filter((u) => u.role !== 'ผู้เยี่ยมชม' && !isKhUser(u) && (all || u.status !== 'locked'));
+/** เวลาที่ดึงราคาจากเว็บส่วนกลางล่าสุด: fuel | asphalt | concrete | cement | steel | pipe */
+export const syncAt = (kind) => ((S.meta.sync || {})[kind] || {}).at || '';
 
 export const units = () => cfg('Units').filter((u) => truthy(u.active) || u.active === '').sort(by('sort'));
 export const offices = () => cfg('Offices').filter((o) => truthy(o.active) || o.active === '').sort(by('sort'));
@@ -29,7 +39,7 @@ export const approvedStatus = () => statuses().find((s) => s.dash_group === 'ก
 export const statusOf = (code) => statuses().find((s) => s.status_code === code) || { status_code: code, name: code, color: '#C7C7CC', dash_group: 'ยังไม่ส่ง' };
 export const unitOf = (name) => cfg('Units').find((u) => u.name === name) || {};
 /** ลงทะเบียน/แก้ไขแผนของหน่วยงานนี้ได้ไหม: บทบาทมีสิทธิ์ edit_plan (ทุกหน่วยงาน) หรือเป็นผู้ตรวจของหน่วยงานนั้น — ตรงกับ planGate ในหลังบ้าน */
-export const canEditUnit = (name) => can('edit_plan') || (!!S.user && !!name && unitOf(name).reviewer_id === S.user.user_id);
+export const canEditUnit = (name) => (isKh() ? false : can('edit_plan') || (!!S.user && !!name && unitOf(name).reviewer_id === S.user.user_id));
 export const editableUnits = () => units().filter((u) => canEditUnit(u.name));
 export const canAddPlan = () => editableUnits().length > 0;
 export const userOf = (id) => S.db.Users.find((u) => u.user_id === id) || null;
@@ -107,7 +117,7 @@ export function myOpenOrders() {
   return S.db.Orders.filter((o) => !orderDone(o.status) && assigneesOf(o.order_id).includes(me));
 }
 export const pendingFiles = () => S.db.Files.filter((f) => !f.category);
-export const pendingUsers = () => S.db.Users.filter((u) => u.status === 'pending');
+export const pendingUsers = () => (S.db.Users || []).filter((u) => u.status === 'pending');
 
 /** ลิงก์นำทาง Google Maps ของประชุม (พิกัด → เส้นทาง • ไม่มีพิกัดใช้ลิงก์ที่วางไว้) */
 export function navUrl(m) {

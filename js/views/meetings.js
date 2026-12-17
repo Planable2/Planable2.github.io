@@ -1,5 +1,5 @@
 // ===== ปฏิทินประชุม / กิจกรรม / ตรวจรับงาน =====
-import { S, cfg, can, attendeesOf, userOf, plans, navUrl, isOffsite } from '../store.js';
+import { S, cfg, can, attendeesOf, userOf, plans, navUrl, isOffsite, staff } from '../store.js';
 import { call } from '../api.js';
 import { parseLatLng, pickOnMap } from '../mappick.js';
 import { esc, $, $$, on, toDate, iso, today, TH_MONTH_FULL, TH_DOW, thDate, truthy } from '../util.js';
@@ -20,7 +20,7 @@ export function view(main, arg, app) {
   Object.values(byDay).forEach((l) => l.sort((a, b) => (a.start > b.start ? 1 : -1)));
   const weeks = days[35].getMonth() !== ui.m ? 5 : 6;
   main.innerHTML = `${calTabs('meetings')}
-  <div class="page-head"><div class="t"><h1>${TH_MONTH_FULL[ui.m]} ${ui.y + 543}</h1><span class="muted small">ประชุม • อบรม • กิจกรรม • ตรวจรับงาน — แจ้งกลุ่ม LINE อัตโนมัติเมื่อเพิ่ม/เลื่อน/ยกเลิก</span></div>
+  <div class="page-head"><div class="t"><h1>${TH_MONTH_FULL[ui.m]} ${ui.y + 543}</h1><span class="muted small">ประชุม อบรม และตรวจรับงาน — เพิ่ม เลื่อน หรือยกเลิกเมื่อไร ระบบแจ้งกลุ่ม LINE ให้</span></div>
     <div class="row"><button class="icon-btn" id="mt-prev" aria-label="เดือนก่อน">${icon('back')}</button><button class="btn sm" id="mt-today">วันนี้</button><button class="icon-btn" id="mt-next" aria-label="เดือนถัดไป">${icon('chev')}</button></div>
     ${can('manage_meeting') ? `<button class="btn pri" id="mt-add">${icon('plus', 16)}เพิ่มประชุม</button>` : ''}</div>
   <div class="legend">${kinds().map((k) => `<span><i style="background:${esc(k.color)}"></i>${esc(k.name)}</span>`).join('')}</div>
@@ -61,7 +61,7 @@ function card(m) {
 function form(m, app) {
   const isNew = !m;
   const f = m ? { ...m, att: attendeesOf(m.meeting_id) } : { kind: (kinds()[0] || {}).kind_id || 'meet', title: '', date: ui.sel || iso(today()), start: '09:00', end: '', place: '', online_link: '', plan_id: '', file_id: '', notify_line: true, status: 'normal', att: [], lat: '', lng: '', map_url: '' };
-  const people = S.db.Users.filter((u) => u.role !== 'ผู้เยี่ยมชม' && u.status !== 'locked');
+  const people = staff();
   const meetFiles = S.db.Files.filter((x) => !x.category || x.category === 'หนังสือประชุม');
   let mapOpen = false;
   const pinned = () => (f.lat !== '' && f.lat !== null && f.lat !== undefined && f.lng !== '' && f.lng !== null && f.lng !== undefined ? { lat: Number(f.lat), lng: Number(f.lng) } : null);

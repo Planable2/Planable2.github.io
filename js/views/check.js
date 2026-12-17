@@ -1,7 +1,7 @@
 // ===== ตรวจแผน: คำนวณ Factor F • ค่าดำเนินการและค่าเสื่อมราคา • ค่าขนส่ง (ตารางกรมบัญชีกลาง โหลดเมื่อเปิดหน้า) =====
 import { S } from '../store.js';
 import { esc, $, $$, on, num, thDate, uniq, loadXLSX } from '../util.js';
-import { toast, icon, empty, modal, modalHead, closeModal } from '../ui.js';
+import { toast, icon, empty, modal, modalHead, closeModal, hint } from '../ui.js';
 import { materialCatalog } from './prices.js';
 
 const SUBS = [['factor', 'คำนวณ Factor F'], ['op', 'ค่าดำเนินการและค่าเสื่อมราคา'], ['transport', 'ค่าขนส่ง'], ['source', 'เทียบแหล่งวัสดุ']];
@@ -52,8 +52,12 @@ async function factorView(main) {
   const s = ui.ff, key = s.adv + '-' + s.ret;
   const colOf = (k) => (s.vat === 0 ? 0 : k === 'road' ? 1 + s.rain : 1);
   const cost = { road: amount(s.road), bridge: amount(s.bridge), building: amount(s.building) }, extra = amount(s.extra);
+  // งานทาง + งานสะพานและท่อเหลี่ยม: นำค่างานต้นทุนมารวมกัน (① + ②) แล้วใช้ยอดรวมนี้เปิดตาราง Factor F ของแต่ละประเภท (ไม่ใช้ต้นทุนแยก)
+  // งานอาคาร: ใช้ค่างานของตัวเอง
+  const rb = cost.road + cost.bridge;
+  const basis = { road: rb, bridge: rb, building: cost.building };
   const R = {};
-  KINDS.forEach(([k]) => (R[k] = cost[k] > 0 ? lookup(FF[k], key, colOf(k), cost[k] / 1e6) : null));
+  KINDS.forEach(([k]) => (R[k] = cost[k] > 0 ? lookup(FF[k], key, colOf(k), basis[k] / 1e6) : null));
   const base = KINDS.reduce((a, [k]) => a + (R[k] ? cost[k] * R[k].f : 0), 0);
   const f6 = base > 0 ? trunc4(1 + extra / base) : (extra > 0 ? null : 1);
   const Fn = {}; KINDS.forEach(([k]) => (Fn[k] = R[k] && f6 !== null ? trunc4(R[k].f * f6) : null));
@@ -71,11 +75,13 @@ async function factorView(main) {
   const row = (no, label, v, id, formula = '') => `<tr><td class="ffno-c"><b class="ffno">${no}</b></td><td>${esc(label)}${formula ? `<div class="faint small">${formula}</div>` : ''}</td><td class="r"><b class="ffv">${f4(v)}</b></td>${id ? cmp(id, v) : '<td></td><td></td>'}</tr>`;
   const step = (k) => {
     const r = R[k]; if (!r) return '';
-    return `<tr><td><b>${esc(KINDS.find((x) => x[0] === k)[1])}</b><div class="faint small">${esc(colName(k))}</div></td><td class="r num">${f2(cost[k])}</td>
+    const joint = k !== 'building' && cost.road > 0 && cost.bridge > 0;
+    return `<tr><td><b>${esc(KINDS.find((x) => x[0] === k)[1])}</b><div class="faint small">${esc(colName(k))}</div></td><td class="r num">${f2(basis[k])}${joint ? '<div class="faint small">① + ② รวมกัน</div>' : ''}</td>
       <td class="r num">${esc(r.lo.label)} ล้าน<br><b>${f4(r.lo.f)}</b></td><td class="r num">${r.hi ? esc(r.hi.label) + ' ล้าน<br><b>' + f4(r.hi.f) + '</b>' : '<span class="faint">ใช้ค่าตามช่วง</span>'}</td><td class="r"><b class="ffv">${f4(r.f)}</b></td></tr>`;
   };
   main.innerHTML = `${tabs('factor')}
-  <div class="page-head"><div class="t"><h1>คำนวณ Factor F</h1><span class="muted small">ตรวจค่า Factor F ของแขวง • งานทาง • สะพานและท่อเหลี่ยม • อาคาร • ${esc(FF_SOURCE)}</span></div>
+  <div class="page-head"><div class="t"><h1>คำนวณ Factor F</h1><span class="muted small">ใช้ตรวจค่า Factor F ที่แขวงเสนอมา ทั้งงานทาง งานสะพาน และงานอาคาร</span>
+      ${hint([`อ้างอิง ${esc(FF_SOURCE)}`])}</div>
     <button class="btn" id="ff-clear">ล้างค่า</button></div>
   <div class="grid ffgrid">
     <section class="card col" style="gap:12px"><h2 style="margin:0">เงื่อนไข</h2>
@@ -95,8 +101,8 @@ async function factorView(main) {
     </section>
     <section class="card col" style="gap:10px"><h2 style="margin:0">ผลการคำนวณ</h2>
       <div class="scroll-x"><table class="tbl fftbl"><thead><tr><th></th><th>รายการ</th><th class="r">Factor F</th><th class="r">ตรวจค่าของแขวง</th><th></th></tr></thead><tbody>
-        ${row('5', 'ค่า Factor F งานก่อสร้างทาง', R.road ? R.road.f : null, 'road')}
-        ${row('6', 'ค่า Factor F งานก่อสร้างสะพานและท่อเหลี่ยม', R.bridge ? R.bridge.f : null, 'bridge')}
+        ${row('5', 'ค่า Factor F งานก่อสร้างทาง', R.road ? R.road.f : null, 'road', cost.road > 0 && cost.bridge > 0 ? 'เปิดตารางงานทางด้วย ① + ②' : '')}
+        ${row('6', 'ค่า Factor F งานก่อสร้างสะพานและท่อเหลี่ยม', R.bridge ? R.bridge.f : null, 'bridge', cost.road > 0 && cost.bridge > 0 ? 'เปิดตารางงานสะพานฯ ด้วย ① + ②' : '')}
         ${row('7', 'ค่า Factor F งานก่อสร้างอาคาร', R.building ? R.building.f : null, 'building')}
         ${row('8', 'ค่า Factor F ค่าใช้จ่ายพิเศษตามข้อกำหนดฯ', f6, '', '= 1 + [ ④ ÷ (①×⑤ + ②×⑥ + ③×⑦) ]')}
         ${row('9', 'Factor Fn งานก่อสร้างทาง (รวมค่าใช้จ่ายพิเศษฯ)', Fn.road, 'nroad', '= ⑤ × ⑧')}
@@ -105,11 +111,12 @@ async function factorView(main) {
       </tbody></table></div>
       ${total ? `<div class="row wrap ffsum"><span class="grow">ค่าก่อสร้างรวม Factor F <span class="faint">(①×⑨ + ②×⑩ + ③×⑪)</span></span><b>${f2(total)} บาท</b></div>` : ''}
       ${f6 === null ? '<div class="note">มีค่าใช้จ่ายพิเศษแต่ยังไม่มีค่างานต้นทุน — กรอกค่างานอย่างน้อย 1 ประเภท</div>' : ''}
-      <span class="faint small">ทศนิยม 4 ตำแหน่งแบบตัดทิ้ง • ค่างานอยู่ระหว่างช่วงในตาราง ใช้การเทียบอัตราส่วน • ช่องตรวจค่าของแขวง: กรอกค่าที่แขวงใช้ ระบบบอกว่าตรงหรือไม่</span>
+      <span class="faint small">ทศนิยม 4 ตำแหน่งแบบตัดทิ้ง • งานทาง ⑤ และงานสะพานฯ ⑥ เปิดตารางด้วยค่างานต้นทุนรวม ① + ② • ค่างานอยู่ระหว่างช่วงในตาราง ใช้การเทียบอัตราส่วน • ช่องตรวจค่าของแขวง: กรอกค่าที่แขวงใช้ ระบบบอกว่าตรงหรือไม่</span>
     </section>
   </div>
   ${KINDS.some(([k]) => R[k]) ? `<section class="card col" style="gap:8px"><h2 style="margin:0">การคำนวณค่า Factor F (เทียบอัตราส่วน)</h2>
-    <div class="scroll-x"><table class="tbl"><thead><tr><th>ประเภทงาน</th><th class="r">ค่างานต้นทุน (บาท)</th><th class="r">ช่วงล่าง</th><th class="r">ช่วงบน</th><th class="r">Factor F</th></tr></thead><tbody>${KINDS.map(([k]) => step(k)).join('')}</tbody></table></div>
+    ${cost.road > 0 && cost.bridge > 0 ? `<div class="note grey small">งานทางและงานสะพานฯ ในสัญญาเดียวกัน: ใช้ค่างานต้นทุนรวม ① + ② = <b>${f2(rb)}</b> บาท เปิดตาราง Factor F ของทั้งสองประเภท</div>` : ''}
+    <div class="scroll-x"><table class="tbl"><thead><tr><th>ประเภทงาน</th><th class="r">ค่างานที่ใช้เปิดตาราง (บาท)</th><th class="r">ช่วงล่าง</th><th class="r">ช่วงบน</th><th class="r">Factor F</th></tr></thead><tbody>${KINDS.map(([k]) => step(k)).join('')}</tbody></table></div>
     <span class="faint small">F = F<sub>ล่าง</sub> − (F<sub>ล่าง</sub> − F<sub>บน</sub>) × (ค่างาน − ช่วงล่าง) ÷ (ช่วงบน − ช่วงล่าง)</span></section>` : ''}
   <details class="card"><summary><b>ดูตาราง Factor F ที่ใช้</b> <span class="faint small">เงินล่วงหน้า ${s.adv}% • ประกันผลงาน ${s.ret}% • ดอกเบี้ย 6% • VAT 7%</span></summary>
     <div class="grid fftables">${KINDS.map(([k, l]) => `<div class="scroll-x"><h3>${esc(l)}</h3><table class="tbl"><thead><tr><th>ค่างาน (ล้านบาท)</th>${FF[k].cols.map((c) => `<th class="r">${esc(c)}</th>`).join('')}</tr></thead>
@@ -153,7 +160,8 @@ async function opView(main) {
     return lines ? `<tr class="opg"><td class="center">${g.no}</td><td colspan="${wide}"><b>${esc(g.name)}</b></td></tr>${lines}` : '';
   }).join('') : '';
   main.innerHTML = `${tabs('op')}
-  <div class="page-head"><div class="t"><h1>ค่าดำเนินการและค่าเสื่อมราคา</h1><span class="muted small">ราคาน้ำมันดีเซล ที่อำเภอเมือง ${lo}.00 – ${hi}.99 บาท/ลิตร • ${esc(OP_SOURCE)}</span></div>
+  <div class="page-head"><div class="t"><h1>ค่าดำเนินการและค่าเสื่อมราคา</h1><span class="muted small">เลือกราคาดีเซลที่อำเภอเมือง แล้วอ่านค่าจากตารางได้เลย (ตอนนี้ ${lo}–${hi} บาท/ลิตร)</span>
+      ${hint([`อ้างอิง ${esc(OP_SOURCE)}`])}</div>
     ${rates ? `<button class="btn" id="op-x">${icon('download', 16)}ส่งออก Excel</button>` : ''}</div>
   <section class="card col" style="gap:12px">
     <div class="row wrap" style="gap:12px;align-items:flex-end">
@@ -239,7 +247,8 @@ async function transportView(main) {
         <tr><td class="center small ${d > 200 ? 'tron' : ''}" colspan="3">201 – 1000 กม. คิดเพิ่ม กม.ละ</td><td class="r num ${d > 200 ? 'tron' : ''}" colspan="2">${f2(b.x[0])} บาท/ตัน</td><td class="r num ${d > 200 ? 'tron' : ''}">${f2(b.x[1])} บาท/ลบ.ม.</td><td colspan="6"></td></tr></tbody></table></div>`;
   };
   main.innerHTML = `${tabs('transport')}
-  <div class="page-head"><div class="t"><h1>ค่าขนส่งวัสดุก่อสร้าง</h1><span class="muted small">ภูมิประเทศที่ราบ ผิวทางลาดยาง การจราจรปกติ • ราคาน้ำมันดีเซล อ.เมือง ${lo}.00 – ${hi}.99 บาท/ลิตร • ระยะ 1–200 กม. ตามตาราง เกิน 200 กม. คิดเพิ่มต่อ กม.</span></div>
+  <div class="page-head"><div class="t"><h1>ค่าขนส่งวัสดุก่อสร้าง</h1><span class="muted small">คิดค่าขนส่งวัสดุตามระยะทางและราคาดีเซล (ตอนนี้ ${lo}–${hi} บาท/ลิตร)</span>
+      ${hint(['ตารางคิดที่ภูมิประเทศราบ ผิวทางลาดยาง การจราจรปกติ', 'ระยะ 1–200 กม. อ่านจากตาราง ถ้าเกิน 200 กม. จะคิดเพิ่มเป็นรายกิโลเมตร'])}</div>
     ${inBand ? `<button class="btn" id="tr-x">${icon('download', 16)}ส่งออก Excel</button>` : ''}</div>
   <section class="card col" style="gap:12px">
     <div class="row wrap" style="gap:12px;align-items:flex-end">

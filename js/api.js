@@ -1,6 +1,5 @@
 // ===== เรียก API (Supabase Edge Function "api") หรือโหมดสาธิต =====
 import { CONFIG } from './config.js';
-import { demoCall } from './demo.js';
 
 export const DEMO = !CONFIG.API_URL;
 const KEY = 'plan-app-token';
@@ -10,6 +9,7 @@ export async function call(action, payload = {}) {
   const body = Object.assign({ action, token: token.get() }, payload);
   if (DEMO) {
     await new Promise((r) => setTimeout(r, 120));
+    const { demoCall } = await import('./demo.js');   // โหลดไฟล์โหมดสาธิตเฉพาะตอนเป็นโหมดสาธิต (เว็บจริงไม่ต้องดาวน์โหลด 79 KB นี้)
     return demoCall(body);
   }
   let res;

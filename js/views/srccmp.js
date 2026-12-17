@@ -1,9 +1,9 @@
 // ===== ตรวจแผน › เทียบแหล่งวัสดุ: ระยะทางจากกึ่งกลางโครงการถึงทุกแหล่ง → ราคาที่หน้างาน = ราคาที่แหล่ง + ค่าขนส่ง =====
 // ระยะทางถนนจาก OSRM (แผนที่ OpenStreetMap, ฟรี ไม่ต้องใช้คีย์) • ทุกแถวมีลิงก์เปิดเส้นทางใน Google Maps เพื่อตรวจ และแก้ระยะเองได้
-import { S, can } from '../store.js';
+import { S, canPrice } from '../store.js';
 import { call } from '../api.js';
 import { esc, $, $$, on, num, iso, today, thDate, uniq, loadXLSX } from '../util.js';
-import { toast, icon, empty, modal, modalHead, closeModal, busy } from '../ui.js';
+import { toast, icon, empty, modal, modalHead, closeModal, busy, hint } from '../ui.js';
 import { materialCatalog, srcItems } from './prices.js';
 import { parseLatLng, pickOnMap } from '../mappick.js';
 
@@ -97,7 +97,7 @@ export async function sourceView(main, tabsHtml) {
   if (!ui.price && S.ui.check && S.ui.check.tr && S.ui.check.tr.price) ui.price = S.ui.check.tr.price;
   const price = num(ui.price), band = ui.price && !isNaN(price) ? Math.floor(price + 1e-9) : null;
   const inBand = band !== null && TR.bands.t6[band];
-  const cat = materialCatalog(), all = sources(), edit = can('edit_price');
+  const cat = materialCatalog(), all = sources(), edit = canPrice();
   const act = all.filter((s) => ui.all || s.active !== false);
   const withE = act.map((s) => ({ s, es: entriesOf(s, cat) }));
   const items = new Map(); withE.forEach(({ s, es }) => es.forEach((e) => { if (!items.has(e.key)) items.set(e.key, { ...e, kinds: new Set() }); items.get(e.key).kinds.add(s.kind); }));
@@ -136,7 +136,8 @@ export async function sourceView(main, tabsHtml) {
   const saving = best && near && best !== near && near.site !== null ? r2(near.site - best.site) : 0;
 
   main.innerHTML = `${tabsHtml}
-  <div class="page-head"><div class="t"><h1>เทียบแหล่งวัสดุ</h1><span class="muted small">ระยะทางจากกึ่งกลางโครงการถึงทุกแหล่งในบัญชี • ราคาที่หน้างาน = ราคาที่แหล่ง + ค่าขนส่ง (ทางราบลาดยาง) • ระยะทางถนนจากแผนที่ OpenStreetMap — กด Google Maps เพื่อตรวจ แล้วแตะตัวเลขระยะเพื่อแก้ได้</span></div></div>
+  <div class="page-head"><div class="t"><h1>เทียบแหล่งวัสดุ</h1><span class="muted small">ใส่จุดกึ่งกลางโครงการ แล้วดูว่าแหล่งวัสดุไหนถูกที่สุดเมื่อส่งถึงหน้างาน</span>
+      ${hint(['ราคาที่หน้างาน = ราคาที่แหล่ง + ค่าขนส่ง (คิดแบบทางราบลาดยาง)', 'ระยะทางวัดตามถนนจริงจากแผนที่ กด Google Maps เพื่อตรวจเส้นทาง', 'แตะตัวเลขระยะทางเพื่อแก้เองได้'])}</div></div>
   <section class="card col" style="gap:12px">
     <div class="row wrap" style="gap:12px;align-items:flex-end">
       <label class="f" style="flex:1 1 280px">พิกัดกึ่งกลางโครงการ<input class="inp" id="sc-o" value="${esc(o ? `${o.lat}, ${o.lng}` : '')}" placeholder="วางพิกัด เช่น 18.1446, 100.1403 หรือลิงก์ Google Maps"></label>

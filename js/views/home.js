@@ -1,11 +1,17 @@
 // ===== หน้าแรก / Dashboard =====
-import { S, plans, planYears, defaultYear, units, offices, statuses, procStatuses, isGuest, myOpenOrders, attendeesOf, currentFY, orderDone, assigneesOf } from '../store.js';
-import { esc, $, on, mil, money, thDate, toDate, today, daysBetween, TH_DOW, loadXLSX } from '../util.js';
+import { S, plans, planYears, defaultYear, units, offices, statuses, procStatuses, isGuest, myOpenOrders, attendeesOf, currentFY, orderDone, assigneesOf, isKh, myUnit, syncAt } from '../store.js';
+import { esc, $, on, mil, money, thDate, toDate, today, daysBetween, TH_DOW, loadXLSX, truthy } from '../util.js';
+/** ชื่อเล่น/ชื่อต้นสำหรับคำทักทาย (ตัดคำนำหน้า) • ชื่อในวงเล็บเหลี่ยมของบัญชีสาธิตใช้ทั้งชื่อ */
+const firstName = (n) => { const s = String(n || '').trim().replace(/^(นาย|นางสาว|นาง|น\.ส\.)\s*/, ''); return s.startsWith('[') ? s.replace(/[\[\]]/g, '') : s.split(/\s+/)[0]; };
 import { chart } from '../charts.js';
 import { officeHTML, summaryHTML, heatHTML, pendingHTML, imageDialog, uLabel, MODES, progOptions, defaultProg, seriesFor, codeFor, progOf } from '../report.js';
-import { modal, modalHead, avatarStack, icon, toast } from '../ui.js';
+import { modal, modalHead, avatarStack, icon, toast, stamp } from '../ui.js';
 
 const ui = { year: null, type: 'office', mode: 'plan', measure: 'count', prog: '', unit: 'all', office: 'all', cb: null };
+// จำมุมมองล่าสุดของหน้าแรก (ตาราง/กราฟ • แสดงสถานะแบบไหน • นับจำนวน/งบ • ความก้าวหน้านับจาก)
+const VIEW_KEY = 'home-view';
+try { const v = JSON.parse(localStorage.getItem(VIEW_KEY) || 'null'); if (v) ['type', 'mode', 'measure', 'prog'].forEach((k) => { if (typeof v[k] === 'string' && v[k]) ui[k] = v[k]; }); } catch (e) {}
+const saveView = () => { try { localStorage.setItem(VIEW_KEY, JSON.stringify({ type: ui.type, mode: ui.mode, measure: ui.measure, prog: ui.prog })); } catch (e) {} };
 // มุมมองสถานะแผน: ตาราง (รายงาน) + กราฟ
 const VIEWS_T = [['office', 'ตารางแยกสำนัก'], ['sum', 'ตารางสรุป'], ['heat', 'ตารางสี'], ['pending', 'แผนค้าง']];
 const VIEWS_C = [['stack', 'แท่งแนวนอน'], ['col', 'แท่งแนวตั้ง'], ['donut', 'วงกลม'], ['prog', '% ส่งแล้ว']];
@@ -14,6 +20,7 @@ const cbDefault = () => ({ metric: 'budget', group: 'unit', split: 'year', type:
 export function view(main, arg, app) {
   if (!ui.year || !planYears().includes(ui.year)) ui.year = defaultYear();
   if (!ui.cb) ui.cb = cbDefault();
+  if (!VIEWS_T.concat(VIEWS_C).some((v) => v[0] === ui.type)) ui.type = 'office';
   const years = planYears(), fy = currentFY();
   const all = plans(), yearPlans = all.filter((p) => p.fiscal_year === ui.year);
   const set = yearPlans.filter((p) => (ui.unit === 'all' || p.unit === ui.unit) && (ui.office === 'all' || p.office === ui.office));
@@ -28,10 +35,10 @@ export function view(main, arg, app) {
   const mobile = window.innerWidth <= 860, isTable = VIEWS_T.some((t) => t[0] === ui.type);
   main.innerHTML = `
   <div class="page-head home-head">
-    <div class="t"><span class="muted small">${isGuest() ? 'ยินดีต้อนรับ • โหมดผู้เยี่ยมชม' : 'สวัสดี, ' + esc(S.user.full_name) + ' • ' + TH_DOW[new Date().getDay()] + ' ' + thDate(new Date())}</span>
-      <h1>ภาพรวมแผนทั้งเขต • ปีงบ ${ui.year}</h1></div>
-    <label class="row small muted" style="background:var(--card);border:1px solid var(--line);border-radius:22px;padding:0 6px 0 14px;height:44px">ปีงบประมาณ
-      <select id="h-year" class="inp" style="height:34px;width:auto;border:0;background:var(--accent-soft);color:var(--accent-ink);font-weight:600">${years.length ? years.map((y) => `<option value="${y}" ${y === ui.year ? 'selected' : ''}>${y}${y === fy ? ' (ปัจจุบัน)' : ''}</option>`).join('') : `<option>${fy}</option>`}</select></label>
+    <div class="t"><span class="muted small row wrap" style="gap:4px 10px"><span>${isGuest() ? 'ยินดีต้อนรับ (ผู้เยี่ยมชม)' : 'สวัสดีคุณ' + esc(firstName(S.user.full_name)) + (isKh() ? ' จาก' + esc(uLabel(myUnit())) : '')} · วัน${TH_DOW[new Date().getDay()]}ที่ ${thDate(new Date())}</span><span class="season">${icon('snow', 13)}สุขสันต์วันคริสต์มาสและเทศกาลปีใหม่</span></span>
+      <h1>ภาพรวมแผนทั้งเขต ปีงบ ${ui.year}</h1></div>
+    <label class="row small muted" style="background:var(--card);border:1px solid var(--line);border-radius:10px;padding:0 4px 0 12px;height:36px">ปีงบประมาณ
+      <select id="h-year" class="inp" style="height:28px;width:auto;border:0;border-radius:7px;background:var(--accent-soft);color:var(--accent-ink);font-weight:600">${years.length ? years.map((y) => `<option value="${y}" ${y === ui.year ? 'selected' : ''}>${y}${y === fy ? ' (ปัจจุบัน)' : ''}</option>`).join('') : `<option>${fy}</option>`}</select></label>
     <button class="btn" id="h-img" title="ส่งออกสถานะเป็นภาพ" aria-label="ส่งออกสถานะเป็นภาพ">${icon('image', 16)}ส่งออกเป็นภาพ</button>
     <button class="btn" id="h-export" title="ส่งออก Excel" aria-label="ส่งออก Excel">${icon('download', 16)}ส่งออก Excel</button>
   </div>
@@ -46,10 +53,10 @@ export function view(main, arg, app) {
     ${PS.length ? kpi('จัดซื้อจัดจ้าง', inProc.length, (lastProc ? lastProc.name + ' ' + signed.length : '') + ' • ' + mil(sum(signed, (p) => p.budget)) + ' ลบ.', 'var(--card)', '#6E3FA3') : ''}
   </section>
   <section class="card col" style="gap:12px" id="h-main">
-    <div class="row wrap"><h2 class="grow" style="margin:0">สถานะแผน • ${esc(ui.unit === 'all' ? 'ทั้งเขต' : uLabel(ui.unit))}${ui.office === 'all' ? '' : ' • ' + esc(ui.office)}</h2>
+    <div class="row wrap"><h2 class="grow" style="margin:0">สถานะแผน<span class="muted" style="font-weight:400"> ${esc(ui.unit === 'all' ? 'ทั้งเขต' : uLabel(ui.unit))}${ui.office === 'all' ? '' : ' · ' + esc(ui.office)}</span></h2>
       <button class="btn sm" id="h-img2">${icon('image', 14)}ส่งออกเป็นภาพ</button></div>
     ${PS.length ? `<div class="row wrap small"><span class="muted">แสดง</span><div class="seg-ctl" id="h-mode">${Object.entries(MODES).map(([k, l]) => `<button data-v="${k}" class="${ui.mode === k ? 'on' : ''}">${l}</button>`).join('')}</div></div>` : ''}
-    <div class="h-views" id="h-type"><span class="faint">ตาราง</span>${VIEWS_T.map((t) => `<button data-v="${t[0]}" class="chip ${ui.type === t[0] ? 'on' : ''}">${t[1]}</button>`).join('')}<span class="faint">กราฟ</span>${VIEWS_C.map((t) => `<button data-v="${t[0]}" class="chip ${ui.type === t[0] ? 'on' : ''}">${t[1]}</button>`).join('')}</div>
+    <label class="row small h-views"><span class="muted">มุมมอง</span><select class="inp" id="h-type" style="height:34px;width:auto"><optgroup label="ตาราง">${VIEWS_T.map((t) => `<option value="${t[0]}" ${ui.type === t[0] ? 'selected' : ''}>${t[1]}</option>`).join('')}</optgroup><optgroup label="กราฟ">${VIEWS_C.map((t) => `<option value="${t[0]}" ${ui.type === t[0] ? 'selected' : ''}>กราฟ${t[0] === 'prog' ? ' ' : ''}${t[1]}</option>`).join('')}</optgroup></select></label>
     <div class="row wrap small h-filt">
       <label class="row muted">หน่วยงาน <select class="inp" id="h-unit" style="height:38px;width:auto"><option value="all">ทั้งเขต</option>${units().map((u) => `<option value="${esc(u.name)}" ${u.name === ui.unit ? 'selected' : ''}>${esc(uLabel(u.name))}</option>`).join('')}</select></label>
       <label class="row muted">สำนัก <select class="inp" id="h-office" style="height:38px;width:auto"><option value="all">ทุกสำนัก</option>${offices().map((o) => `<option ${o.short === ui.office ? 'selected' : ''}>${esc(o.short)}</option>`).join('')}</select></label>
@@ -89,6 +96,15 @@ export function view(main, arg, app) {
   // ----- ด้านขวา (บุคลากร) -----
   const side = $('#h-side');
   if (isGuest()) { side.remove(); }
+  else if (isKh()) {
+    // สมาชิกแขวง: สรุปแผนของแขวงตัวเอง (ปีที่เลือก) + ราคาน้ำมัน — ไม่มีงานสั่งการ/ประชุม
+    const mu = myUnit(), my = yearPlans.filter((p) => p.unit === mu), myLate = my.filter((p) => p.late).length;
+    const fix = my.filter((p) => p.st && truthy(p.st.need_reason)).length, todo = my.filter((p) => p.pg === 'ยังไม่ส่ง').length;
+    side.innerHTML = `
+      <a class="card row" href="#/plans" style="color:var(--ink)"><span class="kpi" style="padding:0;background:none"><span class="v" style="color:var(--accent-ink)">${my.length}</span></span><span class="grow"><b>แผนของ${esc(uLabel(mu))} • ปีงบ ${ui.year}</b><br><span class="muted small">ยังไม่ส่ง ${todo}${fix ? ' • ต้องแก้ไข ' + fix : ''}${myLate ? ' • เลยกำหนด ' + myLate : ''} • ส่งแล้ว ${my.filter((p) => p.sent).length}</span></span>${icon('chev', 16)}</a>
+      ${fix ? `<a class="note red" href="#/plans">${icon('warn')}<span class="grow"><b>มีแผนถูกส่งกลับให้แก้ไข ${fix} แผน</b><br>ดูเหตุผลได้ที่หน้ารายละเอียดแผนในทะเบียนแผน</span>${icon('chev', 16)}</a>` : ''}
+      ${fuelCard()}`;
+  }
   else {
     const mine = myOpenOrders(), t0 = today();
     const lateO = mine.filter((o) => toDate(o.due_date) < t0).length, nearO = mine.filter((o) => { const d = daysBetween(t0, o.due_date); return d >= 0 && d <= 3; }).length;
@@ -107,10 +123,10 @@ export function view(main, arg, app) {
   $('#h-year').onchange = (e) => { ui.year = Number(e.target.value); view(main, arg, app); };
   $('#h-unit').onchange = (e) => { ui.unit = e.target.value; view(main, arg, app); };
   $('#h-office').onchange = (e) => { ui.office = e.target.value; view(main, arg, app); };
-  on(main, '#h-type button', 'click', (e, b) => { ui.type = b.dataset.v; view(main, arg, app); });
-  on(main, '#h-measure button', 'click', (e, b) => { ui.measure = b.dataset.v; view(main, arg, app); });
-  on(main, '#h-mode button', 'click', (e, b) => { ui.mode = b.dataset.v; ui.prog = defaultProg(ui.mode); view(main, arg, app); });
-  if ($('#h-prog')) $('#h-prog').onchange = (e) => { ui.prog = e.target.value; view(main, arg, app); };
+  $('#h-type').onchange = (e) => { ui.type = e.target.value; saveView(); view(main, arg, app); };
+  on(main, '#h-measure button', 'click', (e, b) => { ui.measure = b.dataset.v; saveView(); view(main, arg, app); });
+  on(main, '#h-mode button', 'click', (e, b) => { ui.mode = b.dataset.v; ui.prog = defaultProg(ui.mode); saveView(); view(main, arg, app); });
+  if ($('#h-prog')) $('#h-prog').onchange = (e) => { ui.prog = e.target.value; saveView(); view(main, arg, app); };
   $('#h-export').onclick = () => exportYear(yearPlans);
   const img = () => imageDialog(set, { year: ui.year, filter: [ui.unit === 'all' ? '' : uLabel(ui.unit), ui.office === 'all' ? '' : ui.office].filter(Boolean).join(' • '), kind: { sum: 'summary', heat: 'heat', stack: 'bars', col: 'bars', donut: 'donut', prog: 'brief' }[ui.type] || 'office', mode: ui.mode, prog: ui.prog, measure: ui.measure });
   $('#h-img').onclick = img; $('#h-img2').onclick = img;
@@ -123,7 +139,7 @@ function fuelCard() {
   if (!rows.length) return '';
   const last = rows.reduce((m, r) => (r.date > m ? r.date : m), '');
   const p = rows.filter((r) => r.date === last && r.province === (rows[0].province));
-  return `<a class="card row" href="#/fuel" style="color:var(--ink)"><span class="grow"><span class="faint">ราคาน้ำมัน ${esc(p[0] ? p[0].province : '')} • ${thDate(last)}</span><br>${p.map((x) => `${esc(x.fuel)} <b style="font-family:var(--head);font-size:18px;font-weight:500">${Number(x.price).toFixed(2)}</b>`).join(' • ')}</span>${icon('chev', 16)}</a>`;
+  return `<a class="card row" href="#/prices/fuel" style="color:var(--ink)"><span class="grow"><span class="faint">ราคาน้ำมัน ${esc(p[0] ? p[0].province : '')} • ${thDate(last)}</span><br>${p.map((x) => `${esc(x.fuel)} <b style="font-family:var(--head);font-size:18px;font-weight:500">${Number(x.price).toFixed(2)}</b>`).join(' • ')}<br>${stamp(syncAt('fuel'), { kind: 'sync' })}</span>${icon('chev', 16)}</a>`;
 }
 
 function drill(unit, yearPlans) {
@@ -173,9 +189,9 @@ function builder(box, all, app) {
   }).filter(Boolean);
   const sel = (id, opts, v) => `<select class="inp" id="${id}" style="height:40px">${opts.map((o) => `<option value="${esc(o[0])}" ${String(o[0]) === String(v) ? 'selected' : ''}>${esc(o[1])}</option>`).join('')}</select>`;
   box.innerHTML = `
-    <div class="row wrap"><div class="grow"><h2 style="margin:0">เปรียบเทียบทั้งเขต • สร้างกราฟเอง</h2><span class="muted small">${esc(M[1])} แบ่งตาม${esc(DIMS.find((d) => d[0] === cb.group)[1])}${split !== 'none' ? ' แยกสีตาม' + esc(DIMS.find((d) => d[0] === split)[1]) : ''}</span></div>
+    <div class="row wrap"><div class="grow"><h2 style="margin:0">สร้างกราฟเปรียบเทียบเอง</h2><span class="muted small">${esc(M[1])} แบ่งตาม${esc(DIMS.find((d) => d[0] === cb.group)[1])}${split !== 'none' ? ' แยกสีตาม' + esc(DIMS.find((d) => d[0] === split)[1]) : ''}</span></div>
       <button class="btn sm" id="cb-reset">ค่าเริ่มต้น</button></div>
-    <div class="fgrid" style="background:var(--soft);border-radius:20px;padding:14px">
+    <div class="fgrid" style="background:var(--soft);border-radius:12px;padding:14px">
       <label class="f">ค่าที่วัด (แกน Y)${sel('cb-metric', METRICS.map((m) => [m[0], m[1] + ' (' + m[2] + ')']), cb.metric)}</label>
       <label class="f">แบ่งตาม (แกน X)${sel('cb-group', DIMS, cb.group)}</label>
       <label class="f">แยกสีตาม${sel('cb-split', [['none', 'ไม่แยก']].concat(DIMS), cb.split)}</label>

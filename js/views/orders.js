@@ -1,5 +1,5 @@
 // ===== งานสั่งการ (แสดงในแอป ไม่แจ้ง LINE) =====
-import { S, cfg, can, assigneesOf, userOf, orderDone } from '../store.js';
+import { S, cfg, can, assigneesOf, userOf, orderDone, staff } from '../store.js';
 import { call } from '../api.js';
 import { esc, $, $$, on, toDate, today, daysBetween, thDate, by, iso } from '../util.js';
 import { modal, modalHead, closeModal, toast, busy, avatar, avatarStack, icon, empty } from '../ui.js';
@@ -16,7 +16,7 @@ export function view(main, arg, app) {
   const mobile = window.innerWidth < 900;
   if (!ui.tab) ui.tab = (SL[0] || {}).code;
   main.innerHTML = `
-  <div class="page-head"><div class="t"><h1>งานสั่งการ</h1><span class="muted small">งานจากเกษียณหนังสือที่หัวหน้าสั่ง • ธุรการบันทึก ผู้รับมอบอัปเดตสถานะเอง</span></div>
+  <div class="page-head"><div class="t"><h1>งานสั่งการ</h1><span class="muted small">งานที่หัวหน้าสั่งการจากหนังสือ ผู้รับมอบอัปเดตความคืบหน้าได้เอง</span></div>
     <div class="seg-ctl" id="o-scope">${[['mine', 'งานของฉัน'], ['all', 'ทั้งหมด']].map((s) => `<button data-v="${s[0]}" class="${ui.scope === s[0] ? 'on' : ''}">${s[1]}</button>`).join('')}</div>
     ${can('record_order') ? `<button class="btn pri" id="o-add">${icon('plus', 16)}บันทึกงานสั่งการ</button>` : ''}</div>
   ${mineOpen.length ? `<div class="note">${icon('warn', 18)}<span>งานของคุณค้าง ${mineOpen.length} งาน${late ? ' • เลยกำหนด ' + late : ''}${near ? ' • ใกล้กำหนดภายใน 3 วัน ' + near : ''}</span></div>` : ''}
@@ -56,7 +56,7 @@ function form(o, app) {
   const d7 = new Date(); d7.setDate(d7.getDate() + 7);
   const heads = S.db.Users.filter((u) => u.role === 'หัวหน้า');
   const f = o ? { ...o, who: assigneesOf(o.order_id) } : { doc_no: '', title: '', instruction: '', ordered_by: (heads[0] || {}).user_id || '', due_date: iso(d7), status: (SL[0] || {}).code, file_id: '', who: [] };
-  const people = S.db.Users.filter((u) => u.role !== 'ผู้เยี่ยมชม' && u.status !== 'locked');
+  const people = staff();
   const files = S.db.Files.filter((x) => !x.category || x.category === 'งานสั่งการ' || x.file_id === f.file_id);
   const draw = (dlg) => {
     dlg.innerHTML = `${modalHead(isNew ? 'บันทึกงานสั่งการ' : 'แก้ไข ' + o.order_id)}

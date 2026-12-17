@@ -1,5 +1,5 @@
 // ===== ทะเบียนแผน: แยกปีงบ › หน่วยงาน, ลงทะเบียน/แก้ไข, นำเข้า Excel, รายละเอียด + อัปเดตสถานะ =====
-import { S, plans, planYears, defaultYear, units, offices, statuses, statusOf, unitOf, userOf, can, isAdmin, currentFY, cfg, KHWAENG_STAGES, canEditUnit, editableUnits, canAddPlan, planStatuses, procStatuses, approvedStatus, isProcStatus } from '../store.js';
+import { S, plans, planYears, defaultYear, units, offices, statuses, statusOf, unitOf, userOf, can, isAdmin, isKh, myUnit, staff, currentFY, cfg, KHWAENG_STAGES, canEditUnit, editableUnits, canAddPlan, planStatuses, procStatuses, approvedStatus, isProcStatus } from '../store.js';
 import { call } from '../api.js';
 import { esc, $, $$, on, money, mil, num, kmText, kmParse, thDate, thDateTime, debounce, loadXLSX } from '../util.js';
 import { modal, modalHead, closeModal, toast, busy, avatar, statusPill, icon, empty } from '../ui.js';
@@ -10,12 +10,13 @@ export function view(main, arg, app) {
   main._app = app;
   if (!ui.year || !planYears().includes(ui.year)) ui.year = defaultYear();
   const pre = sessionStorage.getItem('plan-unit'); if (pre) { ui.unit = pre; sessionStorage.removeItem('plan-unit'); }
+  if (isKh() && !ui.khInit) { ui.khInit = true; ui.unit = myUnit(); }   // สมาชิกแขวง: เปิดครั้งแรกแสดงแผนของแขวงตัวเอง (เปลี่ยนดูแขวงอื่นได้)
   const years = planYears(), fy = currentFY();
   main.innerHTML = `
   <div class="page-head">
-    <div class="t"><h1>ทะเบียนแผนงาน</h1><span class="muted small">แผนที่ได้รับงบประมาณแล้ว แยกตามปีงบ › หน่วยงาน › สำนัก</span></div>
-    <label class="row small muted" style="background:var(--card);border:1px solid var(--line);border-radius:22px;padding:0 6px 0 14px;height:44px">ปีงบ
-      <select id="p-year" class="inp" style="height:34px;width:auto;border:0;background:var(--accent-soft);color:var(--accent-ink);font-weight:600">${(years.length ? years : [fy]).map((y) => `<option value="${y}" ${y === ui.year ? 'selected' : ''}>${y}${y === fy ? ' (ปัจจุบัน)' : ''}</option>`).join('')}</select></label>
+    <div class="t"><h1>ทะเบียนแผนงาน</h1><span class="muted small">แผนงานที่ได้รับงบประมาณแล้ว ของทุกแขวงในสังกัด</span></div>
+    <label class="row small muted" style="background:var(--card);border:1px solid var(--line);border-radius:10px;padding:0 4px 0 12px;height:36px">ปีงบ
+      <select id="p-year" class="inp" style="height:28px;width:auto;border:0;border-radius:7px;background:var(--accent-soft);color:var(--accent-ink);font-weight:600">${(years.length ? years : [fy]).map((y) => `<option value="${y}" ${y === ui.year ? 'selected' : ''}>${y}${y === fy ? ' (ปัจจุบัน)' : ''}</option>`).join('')}</select></label>
     ${canAddPlan() ? `<button class="btn soft" id="p-import">${icon('up', 16)}นำเข้าจาก Excel</button>` : ''}
     <button class="btn" id="p-export">${icon('download', 16)}ส่งออก</button>
     ${canAddPlan() ? `<button class="btn pri" id="p-new">${icon('plus', 16)}ลงทะเบียนแผน</button>` : ''}
@@ -81,25 +82,28 @@ function filtered() {
 
 /* ---------- คอลัมน์ตาราง (ลำดับเหมือนไฟล์ พ.ร.บ. ของสำนัก • เลือกแสดงได้ • จำไว้ในเครื่อง) ---------- */
 const kmRange = (s) => (Number(s.km_to_m) > Number(s.km_from_m) ? `${kmText(s.km_from_m)} – ${kmText(s.km_to_m)}` : kmText(s.km_from_m));
-/** คอลัมน์ระดับช่วงสายทาง: 1 บรรทัดต่อ 1 ช่วง (แผนที่มีหลายช่วงเรียงตรงกันทุกคอลัมน์) */
-const segCol = (fn) => (p) => (p.segs.length ? p.segs.map((s) => `<div class="segl">${fn(s) || '&nbsp;'}</div>`).join('') : '<span class="faint">—</span>');
-const segText = (p) => (p.segs.length ? p.segs.map((s) => `<div><b>${esc(s.road)}</b> ${kmRange(s)} <span class="faint">${esc(s.side)}</span></div>`).join('') : '<span class="faint">ไม่ระบุสายทาง</span>');
+/** คอลัมน์ระดับช่วงสายทาง: 1 แผน = 1 บรรทัด (owner 2026-12-17) → แสดงช่วงแรก • แผนหลายช่วง: คอลัมน์ทางหลวงมีป้าย "+n" ชี้ดูทุกช่วงได้ (ครบในหน้ารายละเอียด) */
+const segAll = (p) => esc(`สายทาง ${p.segs.length} ช่วง|` + p.segs.map((s) => `ทล.${String(s.road).replace(/^ทล\.?\s*/, '')}${s.control ? ' ตอน ' + s.control : ''} กม. ${kmRange(s)} ${s.side || ''}`).join('|'));
+const segCol = (fn, more = false) => (p) => (p.segs.length ? (fn(p.segs[0]) || '') + (more && p.segs.length > 1 ? ` <span class="more" data-tip="${segAll(p)}">+${p.segs.length - 1}</span>` : '') : '<span class="faint">—</span>');
+/** ข้อความยาวในตาราง: ตัดด้วย … แล้วชี้ดูเต็มได้ */
+const tt = (s) => (s ? `<span title="${esc(s)}">${esc(s)}</span>` : '');
+const segText = (p) => (p.segs.length ? p.segs.map((s) => `<b>${esc(s.road)}</b> ${kmRange(s)} <span class="faint">${esc(s.side)}</span>`).join(' · ') : '<span class="faint">ไม่ระบุสายทาง</span>');
 const stagePill = (s) => `<span class="pill" style="--c:${esc(s.color)}">${esc(s.label)}</span>`;
 const COLDEF = [
-  { k: 'idcode', l: 'ID CODE', w: 72, cls: 'num', td: (p) => esc(p.id_code || '') },
+  { k: 'idcode', l: 'ID CODE', w: 80, cls: 'num', td: (p) => esc(p.id_code || '') },
   { k: 'code', l: 'รหัสงาน', w: 58, cls: 'num', td: (p) => esc(p.work_code || '') },
-  { k: 'activity', l: 'กิจกรรมตาม พ.ร.บ.', h: 'กิจกรรม พ.ร.บ.', w: 102, cls: 'small', td: (p) => esc(p.activity || '') },
+  { k: 'activity', l: 'กิจกรรมตาม พ.ร.บ.', h: 'กิจกรรม พ.ร.บ.', w: 92, cls: 'small', td: (p) => tt(p.activity) },
   { k: 'office', l: 'สำนัก', w: 76, td: (p) => esc(p.office), off: true },
   { k: 'province', l: 'จังหวัด', w: 80, td: (p) => esc(p.province || ''), off: true },
   { k: 'sthl', l: 'สทล.', w: 52, cls: 'num', td: (p) => esc(p.sthl || ''), off: true },
-  { k: 'road', l: 'ทางหลวง', w: 72, cls: 'num', td: segCol((s) => `<b>${esc(s.road)}</b>`) },
+  { k: 'road', l: 'ทางหลวง', w: 100, cls: 'num', td: segCol((s) => `<b>${esc(s.road)}</b>`, true) },
   { k: 'control', l: 'ตอนควบคุม', h: 'ตอน', w: 42, cls: 'num', td: segCol((s) => esc(s.control || '')) },
-  { k: 'section', l: 'ชื่อตอน', w: 105, cls: 'small', td: segCol((s) => `<span title="${esc(s.section || '')}">${esc(s.section || '')}</span>`) },
-  { k: 'km', l: 'กม. (ดำเนินการ)', h: 'กม.', w: 134, cls: 'num small', td: segCol(kmRange) },
+  { k: 'section', l: 'ชื่อตอน', w: 88, cls: 'small', td: segCol((s) => tt(s.section)) },
+  { k: 'km', l: 'กม. (ดำเนินการ)', h: 'กม.', w: 150, cls: 'num small', td: segCol(kmRange) },
   { k: 'side', l: 'ทางหลัก', w: 60, cls: 'small', td: segCol((s) => esc(s.side || '')) },
   { k: 'parallel', l: 'ทางขนาน', w: 62, cls: 'small', td: segCol((s) => esc(s.parallel || '')), off: true },
   { k: 'segs', l: 'สายทาง • กม. • ฝั่ง (รวม)', w: 200, cls: 'num', td: segText, off: true },
-  { k: 'name', l: 'ชื่องาน (ชื่อตอน พ.ร.บ.)', w: 220, cls: 'small', td: (p) => esc(p.work_name), off: true },
+  { k: 'name', l: 'ชื่องาน (ชื่อตอน พ.ร.บ.)', w: 220, cls: 'small', td: (p) => tt(p.work_name), off: true },
   { k: 'length', l: 'ระยะทาง (กม.)', w: 80, cls: 'r num', td: (p) => (p.length_km ? p.length_km.toFixed(3) : '<span class="faint">—</span>'), off: true },
   { k: 'budget', l: 'งบประมาณ (บาท)', h: 'งบประมาณ', w: 80, cls: 'r num', td: (p) => money(p.budget) },
   { k: 'round', l: 'รอบส่ง / กำหนด', w: 110, td: (p) => { const noDue = !p.round && !(cfg('Offices').find((o) => o.short === p.office) || {}).has_round; return `<span class="small" style="color:${p.late ? 'var(--red)' : 'var(--muted)'}">${noDue ? 'ไม่มีกำหนด' : p.round ? esc(p.round.name) + ' • ' + thDate(p.round.due_date) : '—'}${p.late ? ' • เลยกำหนด' : ''}</span>`; }, off: true },
@@ -108,10 +112,10 @@ const COLDEF = [
   { k: 'proc', l: 'สถานะจัดซื้อจัดจ้าง', h: 'จัดซื้อจัดจ้าง', w: 118, td: (p) => (p.procStage.color ? stagePill(p.procStage) : '<span class="faint">—</span>'), when: () => procStatuses().length > 0 },
   { k: 'status', l: 'อัปเดตสถานะ', w: 128, td: statusCell },
   { k: 'rounds', l: 'ส่งกลับแก้', w: 76, td: (p) => (p.rounds ? `<span class="tag gold" data-tip="${esc('ส่งกลับแก้ ' + p.rounds + ' รอบ|' + p.reasons.join('|'))}">${p.rounds} รอบ</span>` : '<span class="faint">—</span>') },
-  { k: 'supervisor', l: 'ผู้ควบคุมงาน', w: 110, cls: 'small', td: (p) => esc(p.supervisor || ''), off: true },
-  { k: 'contractor', l: 'ผู้รับจ้าง', w: 120, cls: 'small', td: (p) => esc(p.contractor || ''), off: true },
+  { k: 'supervisor', l: 'ผู้ควบคุมงาน', w: 110, cls: 'small', td: (p) => tt(p.supervisor), off: true },
+  { k: 'contractor', l: 'ผู้รับจ้าง', w: 120, cls: 'small', td: (p) => tt(p.contractor), off: true },
   { k: 'kmlog', l: 'แก้ กม.', w: 62, td: (p) => (p.kmlogs.length ? `<span class="tag" data-tip="${esc('แก้ไข กม. ' + p.kmlogs.length + ' ครั้ง|ล่าสุด: ' + p.kmlogs[p.kmlogs.length - 1].after)}">${p.kmlogs.length} ครั้ง</span>` : '<span class="faint">—</span>'), off: true },
-  { k: 'note', l: 'หมายเหตุ', w: 150, cls: 'small', td: (p) => esc(p.note || ''), off: true },
+  { k: 'note', l: 'หมายเหตุ', w: 150, cls: 'small', td: (p) => tt(p.note), off: true },
   { k: 'id', l: 'เลขที่แผน', w: 110, cls: 'num small', td: (p) => esc(p.plan_id), off: true }
 ];
 const COL_KEY = 'plan-cols-4';
@@ -123,15 +127,17 @@ function shownCols() {
 function saveCols(keys) { try { localStorage.setItem(COL_KEY, JSON.stringify(keys)); } catch (e) {} }
 /** แก้ไข/ลบได้: มีสิทธิ์ลงทะเบียนแผน • ปีงบที่ปิดแล้วเฉพาะผู้ดูแลระบบ */
 const mayEdit = (p) => canEditUnit(p.unit) && (Number(p.fiscal_year) >= currentFY() || isAdmin());
-/** อัปเดตสถานะได้: บุคลากรภายในทุกคน */
-const mayStatus = () => can('view_internal');
+/** อัปเดตสถานะได้: บุคลากรภายในทุกคน • สมาชิกแขวง = แผนของแขวงตัวเองที่ยังอยู่ที่แขวง (ส่ง/ถอนการส่ง) */
+const mayStatus = () => !isKh() && can('view_internal');   // สมาชิกแขวง = ดูได้อย่างเดียว
+/** สถานะปลายทางที่สมาชิกแขวงเลือกได้ (เหมือนกติกาหลังบ้าน) */
+const statusChoices = (p) => statusesFor(p);
 /** ช่องสถานะในตาราง: เลือกแล้วต้องกด "บันทึก" (กันกดพลาด) */
 function statusCell(p) {
-  if (!mayStatus()) return statusPill(p.status);
-  return `<span class="st-edit"><select class="inp" data-st="${esc(p.plan_id)}" aria-label="สถานะของ ${esc(p.id_code || p.plan_id)}">${statusOptions(p.status, statusesFor(p))}</select><button class="btn sm pri" data-sts="${esc(p.plan_id)}" hidden>บันทึก</button></span>`;
+  if (!mayStatus(p)) return statusPill(p.status);
+  return `<span class="st-edit"><select class="inp" data-st="${esc(p.plan_id)}" aria-label="สถานะของ ${esc(p.id_code || p.plan_id)}">${statusOptions(p.status, statusChoices(p))}</select><button class="btn sm pri" data-sts="${esc(p.plan_id)}" hidden>บันทึก</button></span>`;
 }
 /** บอกผู้ตรวจของแขวง: ผู้ดูแลระบบ / หัวหน้า / ธุรการ เปลี่ยนได้จากหัวกลุ่ม */
-const mayReviewer = () => isAdmin() || ['หัวหน้า', 'ธุรการ'].includes(S.user.role);
+const mayReviewer = () => !isKh() && (isAdmin() || ['หัวหน้า', 'ธุรการ'].includes(S.user.role));
 
 function drawList(main) {
   const list = filtered(), yearAll = plans().filter((p) => p.fiscal_year === ui.year), ST = statuses();
@@ -151,6 +157,17 @@ function drawList(main) {
   // ความกว้างคอลัมน์เป็นสัดส่วน → ตารางพอดีความกว้างจอ (ไม่ต้องเลื่อนซ้ายขวาบนคอม)
   const cols = shownCols(), act = canAddPlan() || mayStatus(), total = cols.reduce((a, c) => a + c.w, 0) + (act ? 40 : 0);
   const pc = (w) => ((w / total) * 100).toFixed(2) + '%';
+  // มือถือ: การ์ดทีละแผนแทนตาราง (ไม่ต้องเลื่อนซ้ายขวา) • สลับเองเมื่อหมุนจอ/ย่อหน้าต่าง
+  const mq = matchMedia('(max-width: 860px)'), mobile = mq.matches;
+  mq.onchange = () => { if (box.isConnected) drawList(main); };
+  const card = (p) => { const s = p.segs[0], more = p.segs.length > 1 ? `<span class="more">+${p.segs.length - 1}</span>` : '';
+    return `<div class="pcard" data-plan="${esc(p.plan_id)}" tabindex="0" role="link" aria-label="${esc([p.id_code || p.work_code, p.activity || p.work_name].filter(Boolean).join(' '))}">
+      <div class="pc-top"><b class="num">${esc([p.id_code, p.work_code].filter(Boolean).join(' / ') || p.plan_id)}</b><span class="num muted">${money(p.budget)} บาท</span></div>
+      <div class="pc-name">${esc(p.activity || p.work_name || '—')}</div>
+      ${s ? `<div class="pc-road small muted"><b style="color:var(--ink)">${esc(s.road || '')}</b>${s.control ? ' ตอน ' + esc(s.control) : ''}${s.section ? ' ' + esc(s.section) : ''} • กม. ${kmRange(s)}${s.side ? ' ' + esc(s.side) : ''} ${more}</div>` : ''}
+      <div class="pc-tags">${stagePill(p.khwaeng)}${stagePill(p.khet)}${p.procStage.color ? stagePill(p.procStage) : ''}${p.rounds ? `<span class="tag gold">ส่งกลับแก้ ${p.rounds} รอบ</span>` : ''}${p.late ? '<span class="tag red">เลยกำหนด</span>' : ''}</div>
+      ${act ? `<div class="pc-act">${statusCell(p)}${canAddPlan() ? `<button class="icon-btn sm" data-edit="${esc(p.plan_id)}" aria-label="แก้ไขแผน">${icon('edit', 16)}</button>` : ''}</div>` : ''}
+    </div>`; };
   box.innerHTML = units().map((u, ui_) => {
     const l = list.filter((p) => p.unit === u.name);
     if (!l.length) return '';
@@ -164,10 +181,11 @@ function drawList(main) {
         <span class="small" style="font-weight:600;color:${sent / l.length < 0.85 ? 'var(--gold-ink)' : 'var(--good-ink)'}">${u.kind === 'เขต' ? 'ส่งกรมแล้ว' : 'ส่งแล้ว'} ${sent}/${l.length}</span>
         ${late ? `<span class="tag red">เลยกำหนด ${late}</span>` : ''}</button>
         <span class="gh-rev small muted">ผู้ตรวจ ${rev ? avatar(rev, 28) + '<b style="color:var(--ink);font-weight:500">' + esc(rev.full_name) + '</b>' : '—'}${mayReviewer() && u.kind !== 'เขต' ? `<button class="icon-btn sm" data-rev="${esc(u.name)}" title="เปลี่ยนผู้ตรวจ" aria-label="เปลี่ยนผู้ตรวจของ ${esc(u.name)}">${icon('edit', 15)}</button>` : ''}</span></div>
-      ${open ? `<div class="gb scroll-x"><table class="tbl ptbl">
+      ${open && mobile ? `<div class="gb pcards">${l.map(card).join('')}</div>` : ''}
+      ${open && !mobile ? `<div class="gb scroll-x"><table class="tbl ptbl">
         <colgroup>${cols.map((c) => `<col style="width:${pc(c.w)}">`).join('')}${act ? `<col style="width:${pc(40)}">` : ''}</colgroup>
         <thead><tr>${cols.map((c, i) => `<th class="${c.cls && c.cls.includes('r') ? 'r' : ''}" title="${esc(c.l)}" ${i === 0 ? 'style="padding-left:16px"' : ''}>${esc(c.h || c.l)}</th>`).join('')}${act ? '<th class="stick-r"></th>' : ''}</tr></thead>
-        <tbody>${l.map((p) => `<tr data-plan="${esc(p.plan_id)}">${cols.map((c, i) => `<td class="${c.cls || ''}" ${i === 0 ? 'style="padding-left:16px"' : ''}>${c.td(p)}</td>`).join('')}${act ? `<td class="r stick-r"><button class="icon-btn sm" data-edit="${esc(p.plan_id)}" title="แก้ไข (แผน • กม. • สถานะ)" aria-label="แก้ไขแผน">${icon('edit', 16)}</button></td>` : ''}</tr>`).join('')}</tbody></table></div>` : ''}
+        <tbody>${l.map((p) => `<tr data-plan="${esc(p.plan_id)}" tabindex="0">${cols.map((c, i) => `<td class="${c.cls || ''}" ${i === 0 ? 'style="padding-left:16px"' : ''}>${c.td(p)}</td>`).join('')}${act ? `<td class="r stick-r"><button class="icon-btn sm" data-edit="${esc(p.plan_id)}" title="แก้ไข (แผน • กม. • สถานะ)" aria-label="แก้ไขแผน">${icon('edit', 16)}</button></td>` : ''}</tr>`).join('')}</tbody></table></div>` : ''}
     </section>`;
   }).join('');
   on(box, '.gh', 'click', (e, b) => { const n = b.closest('.grp').dataset.u; ui.open[n] = !b.closest('.grp').classList.contains('open'); drawList(main); });
@@ -175,7 +193,9 @@ function drawList(main) {
   on(box, '[data-edit]', 'click', (e, b) => editHub(find(b.dataset.edit), main._app));
   on(box, '[data-rev]', 'click', (e, b) => reviewerForm(b.dataset.rev, main._app));
   // คลิกตรงไหนของแถวก็เปิดรายละเอียด (ยกเว้นปุ่ม/ช่องเลือก)
-  on(box, 'tr[data-plan]', 'click', (e, tr) => { if (e.target.closest('button, select, input, a, label, .st-edit')) return; location.hash = '#/plan/' + tr.dataset.plan; });
+  on(box, '[data-plan]', 'click', (e, tr) => { if (e.target.closest('button, select, input, a, label, .st-edit')) return; location.hash = '#/plan/' + tr.dataset.plan; });
+  // คีย์บอร์ด: Tab มาที่แถว/การ์ด แล้วกด Enter = เปิดรายละเอียด
+  box.onkeydown = (e) => { const r = e.target.closest && e.target.closest('[data-plan]'); if (e.key === 'Enter' && r && e.target === r) location.hash = '#/plan/' + r.dataset.plan; };
   // สถานะในตาราง: เลือก → ปุ่มบันทึกขึ้น → กดบันทึก
   $$('[data-st]', box).forEach((sel) => (sel.onchange = () => { const p = find(sel.dataset.st), btn = sel.nextElementSibling; const changed = sel.value !== p.status; btn.hidden = !changed; sel.classList.toggle('changed', changed); }));
   on(box, '[data-sts]', 'click', (e, b) => {
@@ -198,7 +218,7 @@ async function saveStatus(p, to, reason, btn) {
 
 /** เปลี่ยนผู้ตรวจของแขวง */
 function reviewerForm(unit, app) {
-  const u = unitOf(unit), people = S.db.Users.filter((x) => x.role !== 'ผู้เยี่ยมชม' && x.status !== 'locked');
+  const u = unitOf(unit), people = staff();   // ผู้ตรวจ = บุคลากรส่วนแผนงานเท่านั้น (ไม่รวมสมาชิกแขวง)
   modal(`${modalHead('ผู้ตรวจของ ' + unit, 'ผู้ตรวจรับผิดชอบแผนของแขวงนี้ • แสดงชื่อในทะเบียนแผนและหน้ารายละเอียด')}
     <label class="f">ผู้ตรวจ<select class="inp" id="rv-u"><option value="">— ไม่กำหนด —</option>${people.map((x) => `<option value="${esc(x.user_id)}" ${x.user_id === u.reviewer_id ? 'selected' : ''}>${esc(x.full_name)} • ${esc(x.position || x.role)}</option>`).join('')}</select></label>
     <span class="err" id="rv-err"></span>
@@ -313,7 +333,7 @@ function planForm(plan, app, host) {
       <label class="f">สทล.<input class="inp" data-k="sthl" value="${esc(f.sthl || '')}" style="max-width:120px"></label>
     </div>
     <label class="f">ชื่องาน (ชื่อตอน พ.ร.บ.) *<input class="inp" data-k="work_name" value="${esc(f.work_name)}" placeholder="เช่น งานบำรุงตามกำหนดเวลา ทางหลวงหมายเลข 101 ตอน … จ.แพร่"></label>
-    <div class="col" style="background:var(--soft);border-radius:20px;padding:12px;gap:8px">
+    <div class="col" style="background:var(--soft);border-radius:12px;padding:12px;gap:8px">
       <div class="row"><b class="small grow">ช่วงสายทาง (${f.segs.length})</b><span class="faint">กม.สิ้นสุด ว่างได้ (จุดเดียว เช่น สะพาน) • งานอาคารไม่ต้องระบุ</span></div>
       <div class="segrow segh faint"><span>ทางหลวง</span><span>ตอนควบคุม</span><span>ชื่อตอน</span><span>กม.เริ่มต้น</span><span>กม.สิ้นสุด</span><span>ทางหลัก</span><span>ทางขนาน</span><span></span></div>
       ${f.segs.map((s, i) => `<div class="segrow" data-seg="${i}">
@@ -549,7 +569,7 @@ function importDialog(app) {
   const draw = (dlg) => {
     if (!st.sheet) {
       dlg.innerHTML = `${modalHead('นำเข้าแผนจาก Excel', 'ใช้ไฟล์ทะเบียน พ.ร.บ. ของสำนักได้เลย (รวมทุกแขวง) — ระบบเลือกเฉพาะแขวงที่ตรงกับหน่วยงานในระบบ')}
-        <label class="col center" style="border:2px dashed #C7C7CC;background:#F5F5F7;border-radius:24px;padding:34px;cursor:pointer;align-items:center;gap:6px">${icon('up', 34)}<b>เลือกไฟล์ .xlsx</b><span class="faint">ไฟล์ list รวมทุกสำนัก (ฐาน พ.ร.บ.) หรือไฟล์ พ.ร.บ. ของสำนัก • คอลัมน์: ID CODE • รหัสงาน • กิจกรรมตาม พ.ร.บ. • แขวง • จังหวัด • สทล. • ทางหลวง • ตอนควบคุม • ชื่อตอน • กม. เริ่มต้น/สิ้นสุด • ทางหลัก • ทางขนาน • ชื่อตอน พ.ร.บ. • งบประมาณ</span><input type="file" accept=".xlsx,.xls,.csv" id="im-file" hidden></label>
+        <label class="col center" style="border:2px dashed #C7C7CC;background:#F5F5F7;border-radius:12px;padding:28px;cursor:pointer;align-items:center;gap:6px">${icon('up', 34)}<b>เลือกไฟล์ .xlsx</b><span class="faint">ไฟล์ list รวมทุกสำนัก (ฐาน พ.ร.บ.) หรือไฟล์ พ.ร.บ. ของสำนัก • คอลัมน์: ID CODE • รหัสงาน • กิจกรรมตาม พ.ร.บ. • แขวง • จังหวัด • สทล. • ทางหลวง • ตอนควบคุม • ชื่อตอน • กม. เริ่มต้น/สิ้นสุด • ทางหลัก • ทางขนาน • ชื่อตอน พ.ร.บ. • งบประมาณ</span><input type="file" accept=".xlsx,.xls,.csv" id="im-file" hidden></label>
         <span class="err" id="im-err"></span>
         <div class="row wrap note grey"><span class="grow">ไม่มีไฟล์? ดาวน์โหลดแม่แบบรูปแบบเดียวกับไฟล์ พ.ร.บ. • แผนที่มีหลายช่วงสายทาง ให้ขึ้นบรรทัดใหม่ในเซลล์ (Alt+Enter)</span><button class="btn sm" id="im-tpl">${icon('download', 14)}ดาวน์โหลดแม่แบบ</button></div>
         <div class="dlg-foot"><button class="btn" data-dismiss>ยกเลิก</button></div>`;
@@ -634,7 +654,7 @@ export function detail(main, id, app) {
   const reached = new Set(p.logs.map((l) => l.to_status).concat([p.status]));
   const appr = approvedStatus().status_code;
   const rev = userOf(p.reviewer);
-  const mayUpdate = can('view_internal');   // บุคลากรภายในทุกคนอัปเดตสถานะได้
+  const mayUpdate = mayStatus(p);   // บุคลากรภายในทุกคน • สมาชิกแขวง: ส่ง/ถอนแผนของแขวงตัวเอง
   const files = S.db.Files.filter((f) => f.link_type === 'plan' && f.link_id === p.plan_id);
   main.innerHTML = `
   <a href="#/plans" class="small row" style="gap:4px">${icon('back', 16)}ทะเบียนแผน › ${esc(p.unit)} › ${esc(p.office)} • ปีงบ ${p.fiscal_year}</a>
@@ -646,7 +666,7 @@ export function detail(main, id, app) {
       <div class="kpi" style="background:var(--soft)"><span class="l">สถานะเขต</span><span class="v" style="font-size:16px">${stagePill(p.khet)}</span></div>
       ${PR.length ? `<div class="kpi" style="background:var(--soft)"><span class="l">จัดซื้อจัดจ้าง</span><span class="v" style="font-size:16px">${p.procStage.color ? stagePill(p.procStage) : '<span class="faint">—</span>'}</span></div>` : ''}
       <div class="kpi" style="background:var(--soft)"><span class="l">รอบส่ง</span><span class="v" style="font-size:18px">${p.round ? esc(p.round.name) + ' • ' + thDate(p.round.due_date) : 'ไม่มีกำหนด'}</span></div></div>
-    ${mayEdit(p) || mayStatus() ? `<div class="row"><button class="btn pri" id="pd-edit">${icon('edit', 16)}แก้ไข</button>${mayEdit(p) ? `<button class="btn danger" id="pd-del">${icon('trash', 16)}ลบ</button>` : ''}</div>` : ''}
+    ${mayEdit(p) || mayStatus(p) ? `<div class="row"><button class="btn pri" id="pd-edit">${icon('edit', 16)}แก้ไข</button>${mayEdit(p) ? `<button class="btn danger" id="pd-del">${icon('trash', 16)}ลบ</button>` : ''}</div>` : ''}
   </section>
   <section class="card col" style="gap:6px"><span class="faint">สถานะแผน</span>${stepper(PL, p.proc ? appr : p.status, reached)}</section>
   ${PR.length ? `<section class="card col" style="gap:6px"><span class="faint">สถานะจัดซื้อจัดจ้าง ${p.pg === 'กรมเห็นชอบ' ? '' : '• เริ่มเมื่อกรมเห็นชอบแผน'}</span>${stepper([approvedStatus()].concat(PR), p.proc ? p.status : p.pg === 'กรมเห็นชอบ' ? appr : '', reached)}</section>` : ''}
@@ -657,10 +677,10 @@ export function detail(main, id, app) {
       <section class="card col" style="gap:10px"><h2 style="margin:0">ประวัติการเปลี่ยนสถานะ</h2>${p.logs.length ? p.logs.slice().reverse().map((l) => `<div class="row" style="align-items:flex-start"><span style="width:10px;height:10px;border-radius:50%;background:${esc(statusOf(l.to_status).color)};margin-top:6px;flex-shrink:0"></span><div class="col grow" style="gap:2px"><div class="row"><b class="small grow">${esc(statusOf(l.to_status).name)}</b><span class="faint">${thDateTime(l.at)}</span></div><span class="faint">${esc((userOf(l.by_user) || {}).full_name || l.by_user || '')}</span>${l.reason ? `<span class="small" style="background:var(--gold-soft);color:var(--gold-ink);border-radius:12px;padding:6px 10px;align-self:flex-start">รอบที่ ${esc(l.round_no || '')}: ${esc(l.reason)}</span>` : ''}</div></div>`).join('') : '<span class="faint">ยังไม่มีการเปลี่ยนสถานะ</span>'}</section>
     </div>
     <div class="col" style="gap:14px">
-      <section class="card col" style="background:var(--panel);color:#FFFFFF;gap:12px"><div class="row"><h2 class="grow" style="margin:0">อัปเดตสถานะ</h2><span class="small" style="color:rgba(255,255,255,.72)">${mayUpdate ? 'ทุกคนอัปเดตได้ • บันทึกชื่อผู้เปลี่ยน' : 'ผู้เยี่ยมชมดูได้อย่างเดียว'}</span></div>
+      <section class="card col" style="background:var(--panel);color:#FFFFFF;gap:12px"><div class="row"><h2 class="grow" style="margin:0">อัปเดตสถานะ</h2><span class="small" style="color:rgba(255,255,255,.72)">${mayUpdate ? 'ทุกคนอัปเดตได้ • บันทึกชื่อผู้เปลี่ยน' : isKh() ? 'สมาชิกแขวงดูได้อย่างเดียว' : 'ผู้เยี่ยมชมดูได้อย่างเดียว'}</span></div>
         ${mayUpdate ? `${[['สถานะแผน', PL], ['สถานะจัดซื้อจัดจ้าง', PR]].filter((g) => g[1].length).map((g) => `<span class="small" style="color:rgba(255,255,255,.72)">${g[0]}</span><div class="row wrap">${g[1].filter((s) => s.status_code !== p.status).map((s) => `<button class="btn sm" data-to="${esc(s.status_code)}" style="background:transparent;color:#FFFFFF;border-color:rgba(255,255,255,.35)">${esc(s.name)}</button>`).join('')}</div>`).join('')}
         <label class="f" style="color:rgba(255,255,255,.72)">เหตุผล / หมายเหตุ <span id="pd-need"></span><textarea class="inp" id="pd-reason" style="background:rgba(255,255,255,.1);color:#fff;border-color:rgba(255,255,255,.22)" placeholder="บังคับเมื่อส่งกลับแก้ไข"></textarea></label>
-        <span class="err" id="pd-err" style="color:#FF9F8F"></span><button class="btn" id="pd-go" style="background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600" disabled>เลือกสถานะก่อน</button>` : '<span class="small" style="color:rgba(255,255,255,.72)">เข้าสู่ระบบด้วยบัญชีบุคลากรเพื่ออัปเดตสถานะ</span>'}
+        <span class="err" id="pd-err" style="color:#FF9F8F"></span><button class="btn" id="pd-go" style="background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600" disabled>เลือกสถานะก่อน</button>` : `<span class="small" style="color:rgba(255,255,255,.72)">${isKh() ? 'การอัปเดตสถานะทำโดยส่วนแผนงาน — ติดต่อผู้ตรวจของแขวงหากสถานะไม่ถูกต้อง' : 'เข้าสู่ระบบด้วยบัญชีบุคลากรเพื่ออัปเดตสถานะ'}</span>`}
       </section>
       ${p.supervisor || p.contractor ? `<section class="card col" style="gap:4px">${p.supervisor ? `<span class="small"><span class="faint">ผู้ควบคุมงาน:</span> ${esc(p.supervisor)}</span>` : ''}${p.contractor ? `<span class="small"><span class="faint">ผู้รับจ้าง:</span> ${esc(p.contractor)}</span>` : ''}</section>` : ''}
       <section class="card row">${rev ? avatar(rev, 46) : ''}<div class="col grow" style="gap:0"><span class="faint">ผู้ตรวจรับผิดชอบ ${esc(p.unit)}</span><b>${esc(rev ? rev.full_name + ' • ' + rev.position : '— (งานของเขต)')}</b></div></section>
@@ -696,7 +716,7 @@ function kmForm(p, app, host) {
   const draw = (dlg) => {
     dlg.innerHTML = `${modalHead('แก้ไข กม. • ' + (p.id_code || p.work_code || p.plan_id), p.work_name)}
       <div class="note grey small">ตอนนี้: ${esc(p.segs.map((s) => s.road + ' ' + kmRange(s) + (s.side ? ' ' + s.side : '')).join(' • ') || 'ไม่ระบุสายทาง')}</div>
-      <div class="col" style="background:var(--soft);border-radius:20px;padding:12px;gap:8px">
+      <div class="col" style="background:var(--soft);border-radius:12px;padding:12px;gap:8px">
         <div class="segrow segh faint"><span>ทางหลวง</span><span>ตอนควบคุม</span><span>ชื่อตอน</span><span>กม.เริ่มต้น</span><span>กม.สิ้นสุด</span><span>ทางหลัก</span><span>ทางขนาน</span><span></span></div>
         ${segs.map((s, i) => `<div class="segrow" data-seg="${i}">
           <input class="inp" data-s="road" value="${esc(s.road)}" placeholder="ทล.101" aria-label="ทางหลวง"><input class="inp" data-s="control" value="${esc(s.control)}" placeholder="0101" aria-label="ตอนควบคุม">
@@ -754,7 +774,7 @@ function stepper(list, cur, reached) {
 /** ปุ่ม "แก้ไข" ปุ่มเดียว: ข้อมูลแผน • แก้ไข กม. (เก็บเหตุผล) • อัปเดตสถานะ • ลบ */
 function editHub(p, app, tab) {
   if (!p) return;
-  const tabs = [['plan', 'ข้อมูลแผน', mayEdit(p)], ['km', 'แก้ไข กม.', mayEdit(p)], ['status', 'อัปเดตสถานะ', mayStatus()]].filter((x) => x[2]);
+  const tabs = [['plan', 'ข้อมูลแผน', mayEdit(p)], ['km', 'แก้ไข กม.', mayEdit(p)], ['status', 'อัปเดตสถานะ', mayStatus(p)]].filter((x) => x[2]);
   if (!tabs.length) return;
   let cur = tabs.some((x) => x[0] === tab) ? tab : tabs[0][0];
   const draw = (dlg) => {
@@ -770,7 +790,7 @@ function editHub(p, app, tab) {
 
 /** ฟอร์มอัปเดตสถานะ (สถานะแผน + จัดซื้อจัดจ้าง) • preset = สถานะที่เลือกมาจากตาราง */
 function statusForm(p, app, host, preset) {
-  const ST = statusesFor(p), groups = [['สถานะแผน', ST.filter((s) => !isProcStatus(s))], ['สถานะจัดซื้อจัดจ้าง', ST.filter(isProcStatus)]].filter((g) => g[1].length);
+  const ST = statusChoices(p), groups = [['สถานะแผน', ST.filter((s) => !isProcStatus(s))], ['สถานะจัดซื้อจัดจ้าง', ST.filter(isProcStatus)]].filter((g) => g[1].length);
   let to = preset || '';
   const need = (c) => { const s = statusOf(c); return s.need_reason === true || s.need_reason === 'TRUE'; };
   const draw = (dlg) => {

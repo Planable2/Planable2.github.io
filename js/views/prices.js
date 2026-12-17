@@ -1,8 +1,8 @@
 // ===== ราคาวัสดุ: น้ำมัน • ยางแอสฟัลต์ • วัสดุจากแหล่ง • คอนกรีต / ปูน • เหล็กเส้น • ท่อ คสล. =====
-import { S, cfg, can, units } from '../store.js';
+import { S, cfg, canPrice, units, syncAt } from '../store.js';
 import { call } from '../api.js';
 import { esc, $, $$, on, iso, today, thDate, truthy, by, uniq, loadXLSX } from '../util.js';
-import { modal, modalHead, closeModal, toast, busy, icon, empty } from '../ui.js';
+import { modal, modalHead, closeModal, toast, busy, icon, empty, stamp, hint } from '../ui.js';
 import { fuel } from './misc.js';
 
 const SUBS = [['fuel', 'น้ำมัน'], ['asphalt', 'ยางแอสฟัลต์'], ['quarry', 'วัสดุจากแหล่ง'], ['survey', 'ราคาสืบจากแหล่ง'], ['concrete', 'คอนกรีต / ปูนซีเมนต์'], ['steel', 'เหล็กเส้น'], ['pipe', 'ท่อ คสล.']];
@@ -58,6 +58,8 @@ function libPicker(input) {
   input.addEventListener('change', draw);
   draw();
 }
+/** วันเวลาอัปเดตล่าสุดของชุดราคา: ดึงอัตโนมัติ = เวลาที่ดึงจากเว็บส่วนกลาง • กรอกเอง = เวลาที่แก้ไขล่าสุด + ผู้แก้ */
+export const docStamp = (d) => (AUTO.includes(d.source) ? stamp(syncAt(d.kind) || d.updated_at || d.created_at, { kind: 'sync' }) : stamp(d.updated_at || d.created_at, { by: d.updated_by || d.created_by }));
 const shortConcrete = (n) => n.replace(/^คอนกรีตผสมเสร็จ\s*/, '').replace(/รูปลูกบาศก์\s*/, 'ลูกบาศก์ ').replace(/\s*และรูปทรงกระบอก\s*/, ' / ทรงกระบอก ').replace(/กก\.\/ตร\.ซม\./g, 'ksc');
 
 /** ยางแอสฟัลต์มี 2 หน้า: ตารางราคา • เทียบระยะทาง (ราคา + ค่าขนส่งจากโรงงานยางถึงหน้างาน) */
@@ -89,16 +91,17 @@ function asphalt(main, app, head) {
   const bo = bulkOnly();
   cols.forEach((c) => { c.p = {}; pricesOf(c.d.doc_id).forEach((r) => (c.p[r.item] = r)); c.two = Object.values(c.p).some((r) => num(r.price2) && !bo.has(r.item)); });
   const names = uniq(items('asphalt').map((i) => i.name).concat(cols.flatMap((c) => Object.keys(c.p)))).filter((n) => cols.some((c) => c.p[n]));
-  const edit = can('edit_price');
+  const edit = canPrice();
   COPY.asph = { wide: () => [['ชนิดยาง'].concat(cols.flatMap((c) => [srcLabel(c.s) + ' Bulk (บาท/ตัน)'].concat(c.two ? [srcLabel(c.s) + ' บรรจุภัณฑ์'] : [])))]
     .concat(names.map((n) => [n].concat(cols.flatMap((c) => { const r = c.p[n] || {}; return [r2(r.price)].concat(c.two ? [bo.has(n) ? '' : r2(r.price2)] : []); })))) };
   main.innerHTML = `${head}
-  <div class="page-head"><div class="t"><h1>ราคายางแอสฟัลต์ • ${thMonth(cur)}</h1><span class="muted small">Bulk = บาท/ตัน • ไม่รวม VAT • พาณิชย์ (กรุงเทพฯ) ดึงอัตโนมัติ และประกาศย้อนหลัง 1 เดือน: เดือน ${thMonth(cur)} ใช้ราคาประกาศเดือน ${thMonth(priceMonth('พาณิชย์', cur))} • <b style="color:#0058B0">สีน้ำเงิน</b> = ถูกสุดในแถว</span></div>
+  <div class="page-head"><div class="t"><h1>ราคายางแอสฟัลต์ <span class="h-sub">${thMonth(cur)}</span></h1><span class="muted small">ราคาจากพาณิชย์และใบเสนอราคาของแต่ละบริษัท วางเทียบกันในเดือนเดียว</span>
+      ${hint(['ราคา Bulk เป็นบาทต่อตัน ไม่รวม VAT', `พาณิชย์ (กรุงเทพฯ) ประกาศย้อนหลัง 1 เดือน เดือน ${thMonth(cur)} จึงใช้ราคาที่ประกาศเดือน ${thMonth(priceMonth('พาณิชย์', cur))}`, 'ตัวเลข<b style="color:#0058B0">สีน้ำเงิน</b>คือราคาที่ถูกที่สุดในแถว'])}</div>
     <label class="f" style="flex:0 0 170px">เดือน<input class="inp" type="month" id="pa-m" value="${esc(cur)}"></label>
     ${edit ? `<button class="btn pri" id="pa-add">${icon('plus', 16)}กรอกราคาจากใบสืบ</button>` : ''}</div>
-  ${cols.some((c) => c.s === 'พาณิชย์') ? '' : `<div class="note grey">ยังไม่มีราคาพาณิชย์ (กรุงเทพฯ) ประกาศเดือน ${thMonth(priceMonth('พาณิชย์', cur))} ในระบบ — ${priceMonth('พาณิชย์', cur) >= addMonths(thisMonth, -1) ? 'พาณิชย์มักลงราคาเดือนก่อนช่วงต้นเดือน ระบบดึงให้อัตโนมัติทุกเช้า' : 'สั่งดึงย้อนหลังได้ที่ GitHub › Actions › material-price › Run workflow (ใส่จำนวนเดือน เช่น 24)'}</div>`}
+  ${cols.some((c) => c.s === 'พาณิชย์') ? '' : `<div class="note grey">ยังไม่มีราคาพาณิชย์ (กรุงเทพฯ) ประกาศเดือน ${thMonth(priceMonth('พาณิชย์', cur))} ในระบบ — ${priceMonth('พาณิชย์', cur) >= addMonths(thisMonth, -1) ? 'พาณิชย์มักลงราคาเดือนก่อนช่วงต้นเดือน ระบบดึงให้อัตโนมัติทุกเช้า' : 'ถ้าต้องการราคาย้อนหลังเดือนนี้ แจ้งผู้ดูแลระบบให้ดึงข้อมูลย้อนหลัง'}</div>`}
   ${names.length ? `<section class="card flush scroll-x"><div class="row" style="padding:10px 18px 0">${copyBtns('asph')}</div><table class="tbl"><thead>
-    <tr><th style="padding-left:18px">ชนิดยาง</th>${cols.map((c) => `<th class="r" colspan="${c.two ? 2 : 1}"><b>${esc(srcLabel(c.s))}</b>${fileLink(c.d)}${edit && !AUTO.includes(c.s) ? (c.carried ? ` <button class="chip" style="height:26px" data-cp="${esc(c.d.doc_id)}" title="สร้างใบสืบเดือน ${esc(thMonth(cur))} โดยเริ่มจากราคาเดือน ${esc(thMonth(c.d.period))} (ราคาเดือนเดิมยังอยู่)">${icon('plus', 13)}กรอกเดือนนี้</button>` : ` <button class="chip" style="height:26px" data-ed="${esc(c.d.doc_id)}">แก้ไข</button>`) : ''}<br><span class="faint">${c.carried ? 'ใช้ราคา ' : LAG[c.s] ? 'ราคาประกาศ ' : ''}${thMonth(c.d.period)}${c.d.doc_no ? ' • ' + esc(c.d.doc_no) : ''}</span></th>`).join('')}</tr>
+    <tr><th style="padding-left:18px">ชนิดยาง</th>${cols.map((c) => `<th class="r" colspan="${c.two ? 2 : 1}"><b>${esc(srcLabel(c.s))}</b>${fileLink(c.d)}${edit && !AUTO.includes(c.s) ? (c.carried ? ` <button class="chip" style="height:26px" data-cp="${esc(c.d.doc_id)}" title="สร้างใบสืบเดือน ${esc(thMonth(cur))} โดยเริ่มจากราคาเดือน ${esc(thMonth(c.d.period))} (ราคาเดือนเดิมยังอยู่)">${icon('plus', 13)}กรอกเดือนนี้</button>` : ` <button class="chip" style="height:26px" data-ed="${esc(c.d.doc_id)}">แก้ไข</button>`) : ''}<br><span class="faint">${c.carried ? 'ใช้ราคา ' : LAG[c.s] ? 'ราคาประกาศ ' : ''}${thMonth(c.d.period)}${c.d.doc_no ? ' • ' + esc(c.d.doc_no) : ''}</span><br>${docStamp(c.d)}</th>`).join('')}</tr>
     <tr><th></th>${cols.map((c) => (c.two ? '<th class="r faint">Bulk</th><th class="r faint">บรรจุภัณฑ์</th>' : '<th class="r faint">Bulk</th>')).join('')}</tr></thead>
     <tbody>${names.map((n) => { const low = lowest(cols.map((c) => c.p[n] && c.p[n].price)); return `<tr><td style="padding-left:18px;white-space:nowrap"><b>${esc(n)}</b></td>${cols.map((c) => { const r = c.p[n] || {}; return cell(r.price, low) + (c.two ? `<td class="r num">${bo.has(n) ? '' : fmt(r.price2)}</td>` : ''); }).join('')}</tr>`; }).join('')}</tbody></table></section>
     ${cols.some((c) => c.d.note) ? `<p class="faint small" style="margin:0">${cols.filter((c) => c.d.note).map((c) => esc(srcLabel(c.s) + ': ' + c.d.note)).join(' • ')}</p>` : ''}`
@@ -122,7 +125,7 @@ function mixPrice(p, area) {
   return Math.round(s * 100) / 100;
 }
 function quarry(main, app, head) {
-  const all = docsOf('quarry'), at = ui.date || iso(today()), provs = provinces(), edit = can('edit_price');
+  const all = docsOf('quarry'), at = ui.date || iso(today()), provs = provinces(), edit = canPrice();
   const blocks = uniq(all.map((d) => d.source).sort()).map((s) => all.filter((d) => d.source === s && d.period <= at).sort(by('period')).pop()).filter(Boolean);
   const unit = (n) => (items('quarry').find((i) => i.name === n) || {}).unit || '';
   const table = (d) => {
@@ -136,13 +139,14 @@ function quarry(main, app, head) {
     const rowOf = (n) => { const low = lowest(areas.map((a) => p[n][a])); return `<tr><td style="padding-left:18px;white-space:nowrap"><b>${esc(n)}</b> <span class="faint small">${esc(unit(n))}</span></td>${areas.map((a) => withRaw(cell(p[n][a], low), n, a)).join('')}</tr>`; };
     const bodyRows = names.map(rowOf); bodyRows.splice(at_ >= 0 ? at_ + 1 : bodyRows.length, 0, mixRow);
     return `<section class="card flush scroll-x">
-      <div class="row wrap" style="padding:14px 18px 6px;gap:8px"><span class="grow"><b>${esc(d.source)}</b> • ราคาที่ออกเมื่อ ${thDate(d.period)}${fileLink(d)}${d.doc_no || d.note ? `<br><span class="faint small">${esc([d.doc_no, d.note].filter(Boolean).join(' • '))}</span>` : ''}</span>${copyBtns('q-' + d.doc_id)}${edit ? `<button class="btn sm" data-ed="${esc(d.doc_id)}">แก้ไข</button>` : ''}</div>
+      <div class="row wrap" style="padding:14px 18px 6px;gap:8px"><span class="grow"><b>${esc(d.source)}</b> • ราคาที่ออกเมื่อ ${thDate(d.period)}${fileLink(d)} ${docStamp(d)}${d.doc_no || d.note ? `<br><span class="faint small">${esc([d.doc_no, d.note].filter(Boolean).join(' • '))}</span>` : ''}</span>${copyBtns('q-' + d.doc_id)}${edit ? `<button class="btn sm" data-ed="${esc(d.doc_id)}">แก้ไข</button>` : ''}</div>
       <table class="tbl"><thead><tr><th style="padding-left:18px">วัสดุ</th>${areas.map((a) => `<th class="r">${esc(a)}</th>`).join('')}</tr></thead>
       <tbody>${bodyRows.join('')}</tbody></table></section>`;
   };
   const issued = all.slice().sort(by('period')).reverse();
   main.innerHTML = `${head}
-  <div class="page-head"><div class="t"><h1>ราคาวัสดุจากแหล่ง</h1><span class="muted small">ราคามติที่ประชุม • ใช้ราคาที่ออกล่าสุด ณ วันที่เลือก • <b style="color:#0058B0">สีน้ำเงิน</b> = ถูกสุดในแถว • หินผสมแอสฟัลต์ = หินฝุ่น×0.40 + หิน 3/8"×0.30 + หิน 1/2"×0.20 + หิน 3/4"×0.10 (คำนวณอัตโนมัติ)${rawLoaded() ? ' • ตัวเลขเล็กใต้ราคา = ช่วงราคาสืบจากแหล่งในจังหวัดนั้น (ต่ำสุด–สูงสุด)' : ''}</span></div>
+  <div class="page-head"><div class="t"><h1>ราคาวัสดุจากแหล่ง</h1><span class="muted small">ราคาตามมติที่ประชุม ใช้ฉบับล่าสุด ณ วันที่เลือก</span>
+      ${hint(['ตัวเลข<b style="color:#0058B0">สีน้ำเงิน</b>คือราคาที่ถูกที่สุดในแถว', 'หินผสมแอสฟัลต์คำนวณให้เอง: หินฝุ่น ×0.40 + หิน 3/8" ×0.30 + หิน 1/2" ×0.20 + หิน 3/4" ×0.10', rawLoaded() ? 'ตัวเลขเล็กใต้ราคา คือช่วงราคาที่สืบจากแหล่งในจังหวัดนั้น (ต่ำสุด–สูงสุด)' : ''])}</div>
     <a class="btn" href="#/prices/survey">ราคาสืบจากแหล่ง</a>
     <label class="f" style="flex:0 0 170px">ราคา ณ วันที่<input class="inp" type="date" id="pq-d" value="${esc(at)}"></label>
     ${edit ? `<button class="btn pri" id="pq-add">${icon('plus', 16)}ออกราคาใหม่</button>` : ''}</div>
@@ -220,7 +224,8 @@ function concrete(main, app, head) {
   const cur = ui.cmonth || months[months.length - 1] || iso(today()).slice(0, 7), provs = provinces();
   const body = areaSection('concrete', 'คอนกรีตผสมเสร็จ (แยกตามกำลังอัด)', cur, provs) + areaSection('cement', 'ปูนซีเมนต์ (แยกตามชนิด)', cur, provs);
   main.innerHTML = `${head}
-  <div class="page-head"><div class="t"><h1>คอนกรีต / ปูนซีเมนต์ • ${thMonth(cur)}</h1><span class="muted small">พาณิชย์จังหวัด ดึงอัตโนมัติ • ไม่รวม VAT • แต่ละจังหวัดใช้เดือนล่าสุดที่ประกาศ (ถ้าไม่ใช่เดือนนี้ แสดงใต้ชื่อจังหวัด) • ราคาในแถว = <b>ต่ำสุดของทุกยี่ห้อ</b> (ชื่อยี่ห้อใต้ราคา) — แตะแถวที่มี ▸ เพื่อดูแยกยี่ห้อ • <b style="color:#0058B0">สีน้ำเงิน</b> = ถูกสุด</span></div>
+  <div class="page-head"><div class="t"><h1>คอนกรีตและปูนซีเมนต์ <span class="h-sub">${thMonth(cur)}</span></h1><span class="muted small">ราคาจากพาณิชย์จังหวัด อัปเดตให้ทุกเช้า</span>
+      ${hint(['ราคาไม่รวม VAT', 'แต่ละจังหวัดใช้ราคาเดือนล่าสุดที่ประกาศ ถ้าไม่ใช่เดือนนี้จะบอกเดือนไว้ใต้ชื่อจังหวัด', 'ราคาในแถวคือ<b>ราคาต่ำสุดของทุกยี่ห้อ</b> แตะแถวที่มี ▸ เพื่อดูแยกยี่ห้อ', 'ตัวเลข<b style="color:#0058B0">สีน้ำเงิน</b>คือราคาที่ถูกที่สุด'])}</div>
     <label class="f" style="flex:0 0 170px">เดือน<input class="inp" type="month" id="pc-m" value="${esc(cur)}"></label></div>
   ${filterBar(provs, 'ค้นรายการ / ยี่ห้อ เช่น 240, SCG')}
   ${body || empty('ยังไม่มีราคาเดือนนี้ — ระบบดึงจากพาณิชย์จังหวัดให้อัตโนมัติทุกเช้า')}`;
@@ -434,10 +439,11 @@ function steel(main, app, head) {
   const cur = ui.smonth || months[months.length - 1] || iso(today()).slice(0, 7), list = ['กรุงเทพฯ'].concat(provinces());
   const body = areaSection('steel', 'เหล็กเส้น (บาท/ตัน)', cur, list);
   main.innerHTML = `${head}
-  <div class="page-head"><div class="t"><h1>ราคาเหล็กเส้น • ${thMonth(cur)}</h1><span class="muted small">พาณิชย์จังหวัด + กรุงเทพฯ (ราคาส่วนกลาง) ดึงอัตโนมัติ • ไม่รวม VAT • แต่ละพื้นที่ใช้เดือนล่าสุดที่ประกาศ • เรียง SR24 → SD40 → SD50 ตามขนาด • <b style="color:#0058B0">สีน้ำเงิน</b> = ถูกสุดในแถว</span></div>
+  <div class="page-head"><div class="t"><h1>ราคาเหล็กเส้น <span class="h-sub">${thMonth(cur)}</span></h1><span class="muted small">ราคาจากพาณิชย์จังหวัดและกรุงเทพฯ อัปเดตให้ทุกเช้า</span>
+      ${hint(['ราคาไม่รวม VAT', 'แต่ละพื้นที่ใช้ราคาเดือนล่าสุดที่ประกาศ', 'เรียงจาก SR24 → SD40 → SD50 แล้วตามขนาด', 'ตัวเลข<b style="color:#0058B0">สีน้ำเงิน</b>คือราคาที่ถูกที่สุดในแถว'])}</div>
     <label class="f" style="flex:0 0 170px">เดือน<input class="inp" type="month" id="ps-m" value="${esc(cur)}"></label></div>
   ${filterBar(list, 'ค้นรายการ เช่น SD40, 12 มม.')}
-  ${body || empty('ยังไม่มีราคาเหล็กเส้น — ระบบดึงจากพาณิชย์ให้อัตโนมัติทุกเช้า (ครั้งแรกสั่งย้อนหลังได้ที่ GitHub › Actions › material-price › Run workflow)')}`;
+  ${body || empty('ยังไม่มีราคาเหล็กเส้น — ระบบจะดึงจากพาณิชย์ให้อัตโนมัติทุกเช้า')}`;
   $('#ps-m').onchange = (e) => { if (e.target.value) { ui.smonth = e.target.value; view(main, '', app); } };
   bindTables(main, list, () => view(main, '', app));
 }
@@ -475,7 +481,7 @@ function areaSection(kind, title, cur, areaList, opt = {}) {
     const subs = m ? g.brands.map((b) => { const r = g.rows.get(b); return `<tr class="pg-sub" data-sub="${esc(key)}" ${open ? '' : 'hidden'}><td style="padding-left:40px" title="${esc(uniq(Object.values(r).map((v) => v.item)).join('\n'))}">${esc(b)}</td>${areas.map((a) => minCell(r[a], g.min[a])).join('')}</tr>`; }).join('') : '';
     return head + subs;
   }).join('');
-  return `<section class="card flush scroll-x"><div class="row wrap" style="padding:14px 18px 4px;gap:8px"><h2 style="margin:0">${title}</h2>${copyBtns(id, true)}</div>
+  return `<section class="card flush scroll-x"><div class="row wrap" style="padding:14px 18px 4px;gap:8px"><h2 style="margin:0">${title}</h2>${stamp(syncAt(kind), { kind: 'sync' })}${copyBtns(id, true)}</div>
     ${gs.length ? `<table class="tbl pg-tbl"><thead><tr><th style="padding-left:18px">รายการ</th>${areas.map((a) => `<th class="r">${esc(a)}${per[a].period !== cur ? `<br><span class="faint">${thMonth(per[a].period)}</span>` : ''}</th>`).join('')}</tr></thead>
     <tbody>${rows}</tbody></table>` : '<p class="faint small" style="padding:0 18px 14px;margin:0">ไม่พบรายการที่ค้น</p>'}</section>`;
 }
@@ -490,7 +496,7 @@ function pipeData(d) {
   return Object.values(f);
 }
 function pipe(main, app, head) {
-  const all = docsOf('pipe').filter((d) => !AUTO.includes(d.source)), edit = can('edit_price'), provs = provinces();
+  const all = docsOf('pipe').filter((d) => !AUTO.includes(d.source)), edit = canPrice(), provs = provinces();
   const months = uniq(docsOf('pipe').map((d) => d.period)).sort();
   const cur = ui.pmonth || months[months.length - 1] || iso(today()).slice(0, 7);
   const srcs = uniq(pipeUnits().concat(all.map((d) => d.source)));
@@ -503,13 +509,14 @@ function pipe(main, app, head) {
     if (!fs.length) return '';
     COPY['p-' + d.doc_id] = { wide: () => [['แขวง', 'โรงงาน', 'ที่ตั้ง'].concat(PIPE_DIA.map((x) => 'ชั้น 2 Ø' + x), PIPE_DIA.map((x) => 'ชั้น 3 Ø' + x))].concat(fs.map((f) => [d.source, f.name, f.loc].concat(PIPE_DIA.map((x) => r2(f.c2[x])), PIPE_DIA.map((x) => r2(f.c3[x]))))) };
     return `<section class="card flush scroll-x">
-      <div class="row wrap" style="padding:14px 18px 6px;gap:8px"><span class="grow"><b>${esc(d.source)}</b> • ราคาเดือน ${thMonth(d.period)}${fileLink(d)}${d.doc_no || d.note ? `<br><span class="faint small">${esc([d.doc_no, d.note].filter(Boolean).join(' • '))}</span>` : ''}</span>${copyBtns('p-' + d.doc_id)}${edit ? `<button class="btn sm" data-pe="${esc(d.doc_id)}">แก้ไข</button>` : ''}</div>
+      <div class="row wrap" style="padding:14px 18px 6px;gap:8px"><span class="grow"><b>${esc(d.source)}</b> • ราคาเดือน ${thMonth(d.period)}${fileLink(d)} ${docStamp(d)}${d.doc_no || d.note ? `<br><span class="faint small">${esc([d.doc_no, d.note].filter(Boolean).join(' • '))}</span>` : ''}</span>${copyBtns('p-' + d.doc_id)}${edit ? `<button class="btn sm" data-pe="${esc(d.doc_id)}">แก้ไข</button>` : ''}</div>
       <table class="tbl pipetbl"><thead><tr><th rowspan="2" style="padding-left:18px">โรงงาน / ที่ตั้ง</th><th colspan="${PIPE_DIA.length}" class="center">มอก. ชั้น 2 (บาท/ม.)</th><th colspan="${PIPE_DIA.length}" class="center pc3">มอก. ชั้น 3 (บาท/ม.)</th></tr>
         <tr>${['c2', 'c3'].map((k) => PIPE_DIA.map((x, i) => `<th class="r faint ${k === 'c3' && !i ? 'pc3' : ''}">Ø ${x}</th>`).join('')).join('')}</tr></thead>
       <tbody>${fs.map((f) => `<tr><td style="padding-left:18px;min-width:220px"><b>${esc(f.name)}</b>${f.loc ? `<br><span class="faint small">${esc(f.loc)}</span>` : ''}</td>${['c2', 'c3'].map((k) => PIPE_DIA.map((x, i) => cell(f[k][x], low(k, x)).replace('<td class="r num"', `<td class="r num${k === 'c3' && !i ? ' pc3' : ''}"`)).join('')).join('')}</tr>`).join('')}</tbody></table></section>`;
   };
   main.innerHTML = `${head}
-  <div class="page-head"><div class="t"><h1>ราคาท่อ คสล. • ${thMonth(cur)}</h1><span class="muted small">ราคา ณ โรงงานในพื้นที่แต่ละแขวง • บาท/ม. • ไม่รวม VAT ไม่รวมค่าขนส่ง • แต่ละแขวงใช้เดือนล่าสุดที่กรอก • <b style="color:#0058B0">สีน้ำเงิน</b> = ถูกสุดในแขวง</span></div>
+  <div class="page-head"><div class="t"><h1>ราคาท่อ คสล. <span class="h-sub">${thMonth(cur)}</span></h1><span class="muted small">ราคาหน้าโรงงานในพื้นที่ของแต่ละแขวง</span>
+      ${hint(['ราคาเป็นบาทต่อเมตร ไม่รวม VAT และค่าขนส่ง', 'แต่ละแขวงใช้ราคาเดือนล่าสุดที่กรอกไว้', 'ตัวเลข<b style="color:#0058B0">สีน้ำเงิน</b>คือราคาที่ถูกที่สุดในแขวง'])}</div>
     <label class="f" style="flex:0 0 170px">เดือน<input class="inp" type="month" id="pp-m" value="${esc(cur)}"></label>
     ${(S.db.MatSources || []).some((s) => s.kind === 'ท่อ คสล.') ? '<a class="btn" href="#/prices/survey" id="pp-raw">ราคาสืบจากโรงท่อ</a>' : ''}
     ${edit ? `<button class="btn pri" id="pp-add">${icon('plus', 16)}กรอกราคาท่อ</button>` : ''}</div>

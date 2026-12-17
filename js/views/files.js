@@ -18,7 +18,7 @@ export function view(main, arg, app) {
   const q = ui.q.trim().toLowerCase();
   const list = files.filter((f) => (ui.cat === 'all' || (ui.cat === 'inbox' ? !f.category : f.category === ui.cat)) && (!q || f.name.toLowerCase().includes(q)));
   main.innerHTML = `${tabs('line')}
-  <div class="page-head"><div class="t"><h1>ไฟล์จากกลุ่ม LINE</h1><span class="muted small">ไฟล์ PDF / Word / Excel ที่ส่งในกลุ่ม LINE บอทเก็บลง Google Drive อัตโนมัติ (ไม่เก็บรูปภาพ)</span></div>
+  <div class="page-head"><div class="t"><h1>ไฟล์จากกลุ่ม LINE</h1><span class="muted small">ไฟล์เอกสารที่ส่งในกลุ่ม LINE จะถูกเก็บมาไว้ที่นี่ให้เอง</span></div>
     <label class="search" style="max-width:320px">${icon('search', 16)}<input id="f-q" value="${esc(ui.q)}" placeholder="ค้นชื่อไฟล์"></label></div>
   <div class="row wrap">${[['inbox', 'รอจัดหมวด']].concat(K.map((k) => [k.name, k.name])).concat([['all', 'ทั้งหมด']]).map((c) => `<button class="chip ${ui.cat === c[0] ? 'on' : ''}" data-c="${esc(c[0])}">${esc(c[1])} <b>${count(c[0])}</b></button>`).join('')}</div>
   <section class="card flush">${list.length ? list.map((f) => row(f)).join('') : empty(ui.cat === 'inbox' ? 'ไม่มีไฟล์รอจัดหมวด' : 'ไม่มีไฟล์')}</section>
@@ -106,7 +106,7 @@ function refView(main, app) {
       <a class="icon-btn" href="${esc(d.url || '#')}" target="_blank" rel="noopener" aria-label="เปิดเอกสาร">${icon('ext', 18)}</a></div>`;
   };
   main.innerHTML = `${tabs('ref')}
-  <div class="page-head"><div class="t"><h1>เอกสารอ้างอิง / คู่มือ</h1><span class="muted small">หลักเกณฑ์ ตาราง และคู่มือที่ใช้ตรวจแผน — แยกจากไฟล์ที่บันทึกจากกลุ่ม LINE • ไฟล์เก็บใน Google Drive โฟลเดอร์ "เอกสารอ้างอิง"</span></div>
+  <div class="page-head"><div class="t"><h1>เอกสารอ้างอิง / คู่มือ</h1><span class="muted small">หลักเกณฑ์ ตาราง และคู่มือที่ใช้ตรวจแผน เก็บไว้ที่เดียว หาง่าย</span></div>
     <label class="search" style="max-width:300px">${icon('search', 16)}<input id="r-q" value="${esc(ui.rq)}" placeholder="ค้นชื่อเอกสาร"></label>
     ${edit ? `<button class="btn pri" id="r-add">${icon('plus', 16)}เพิ่มเอกสาร</button>` : ''}</div>
   <div class="row wrap" style="gap:6px">${[['all', 'ทั้งหมด']].concat(cats.map((c) => [c, c])).map(([k, l]) => `<button class="chip ${ui.rcat === k ? 'on' : ''}" data-rc="${esc(k)}">${esc(l)} <b>${k === 'all' ? all.length : all.filter((d) => d.category === k).length}</b></button>`).join('')}</div>
@@ -132,7 +132,7 @@ function refForm(d, main, app) {
       <label class="f">ชื่อเอกสาร *<input class="inp" id="rf-title" value="${esc(f.title)}" placeholder="เช่น หลักเกณฑ์การคำนวณราคากลางงานก่อสร้าง ปี 2569"></label>
       <label class="f">หมายเหตุ<input class="inp" id="rf-note" value="${esc(f.note || '')}" placeholder="เช่น หนังสือ กค 0433.2/ว 481 ลว. 26 มิ.ย. 69"></label>
       <div class="seg-ctl" style="align-self:flex-start"><button data-m="file" class="${mode === 'file' ? 'on' : ''}">อัปโหลดไฟล์</button><button data-m="link" class="${mode === 'link' ? 'on' : ''}">ใส่ลิงก์</button></div>
-      ${mode === 'file' ? `<label class="col center" style="border:2px dashed #C7C7CC;background:#F5F5F7;border-radius:20px;padding:22px;cursor:pointer;align-items:center;gap:4px">${icon('up', 28)}<b class="small">${file ? esc(file.name) + ' • ' + size(file.size) : d && d.drive_file_id ? 'เลือกไฟล์ใหม่เพื่อแทนที่ (ไม่เลือก = ใช้ไฟล์เดิม)' : 'เลือกไฟล์ PDF / Word / Excel'}</b>${d && d.file_name && !file ? `<span class="faint">ไฟล์เดิม: ${esc(d.file_name)}</span>` : ''}<input type="file" id="rf-file" hidden></label>`
+      ${mode === 'file' ? `<label class="col center" style="border:2px dashed #C7C7CC;background:#F5F5F7;border-radius:12px;padding:22px;cursor:pointer;align-items:center;gap:4px">${icon('up', 28)}<b class="small">${file ? esc(file.name) + ' • ' + size(file.size) : d && d.drive_file_id ? 'เลือกไฟล์ใหม่เพื่อแทนที่ (ไม่เลือก = ใช้ไฟล์เดิม)' : 'เลือกไฟล์ PDF / Word / Excel'}</b>${d && d.file_name && !file ? `<span class="faint">ไฟล์เดิม: ${esc(d.file_name)}</span>` : ''}<input type="file" id="rf-file" hidden></label>`
         : `<label class="f">ลิงก์เอกสาร *<input class="inp" id="rf-url" value="${esc(d && !d.drive_file_id ? d.url : f.url || '')}" placeholder="https://drive.google.com/…"></label>`}
       <span class="err" id="rf-err"></span>
       <div class="dlg-foot">${d ? '<button class="btn danger" id="rf-del" style="margin-right:auto">ลบ</button>' : ''}<button class="btn" data-dismiss>ยกเลิก</button><button class="btn pri" id="rf-save">บันทึก</button></div>`;

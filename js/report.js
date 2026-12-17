@@ -108,7 +108,7 @@ export function pendingHTML(set, o) {
 /* ---------- ภาพรายงาน (canvas) ---------- */
 const W = 1000, PAD = 28, C = { ink: '#1D1D1F', muted: '#6E6E73', faint: '#86868B', line: '#E5E5EA', soft: '#F5F5F7', card: '#FFFFFF', panel: '#1D1D1F', bar: '#0071E3', total: '#F2F2F7', head: '#EFEFF4' };
 const TILE = ['#FFFFFF', '#E8F1FD', '#FFF4E0', '#E3F6F9', '#E6F4EA', '#F3EEFB', '#FDECEB', '#EAF0FF', '#EFEFF4'];
-const FH = "'Mitr', 'IBM Plex Sans Thai Looped', sans-serif", FB = "'IBM Plex Sans Thai Looped', 'Sarabun', sans-serif";
+const FH = "'Google Sans', 'Noto Sans Thai', sans-serif", FB = "'Google Sans', 'Noto Sans Thai', sans-serif";
 const font = (ctx, size, w = 400, head = false) => (ctx.font = `${w} ${size}px ${head ? FH : FB}`);
 function text(ctx, s, x, y, { size = 16, w = 400, head = false, color = C.ink, align = 'left', max } = {}) {
   font(ctx, size, w, head); ctx.fillStyle = color; ctx.textAlign = align; ctx.textBaseline = 'middle';
@@ -288,7 +288,7 @@ const KINDS = {
 };
 
 async function render(kind, set, meta) {
-  try { await Promise.all([`500 20px Mitr`, `400 16px "IBM Plex Sans Thai Looped"`, `600 16px "IBM Plex Sans Thai Looped"`].map((f) => document.fonts.load(f, 'ทดสอบ'))); } catch (e) { /* ใช้ฟอนต์ระบบ */ }
+  try { await Promise.all([`600 20px "Google Sans"`, `400 16px "Google Sans"`, `600 16px "Google Sans"`].map((f) => document.fonts.load(f, 'ทดสอบ'))); } catch (e) { /* ใช้ฟอนต์ระบบ */ }
   const probe = document.createElement('canvas').getContext('2d');
   const H = Math.ceil(KINDS[kind].draw(probe, set, meta));
   const S = 2, cv = document.createElement('canvas');

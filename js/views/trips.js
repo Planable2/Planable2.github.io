@@ -1,5 +1,5 @@
 // ===== ปฏิทินไปราชการ =====
-import { S, userOf } from '../store.js';
+import { S, userOf, staff } from '../store.js';
 import { call } from '../api.js';
 import { esc, $, $$, on, toDate, iso, today, TH_MONTH_FULL, TH_DOW, thDate } from '../util.js';
 import { modal, modalHead, closeModal, toast, busy, avatarStack, icon, empty, calTabs } from '../ui.js';
@@ -22,7 +22,7 @@ export function view(main, arg, app) {
   const byDay = {}; days.slice(0, weeks * 7).forEach((dd) => { const k = iso(dd); byDay[k] = trips().filter((x) => within(k, x)); });
   const mine = trips().filter((x) => x.date_to >= iso(t) && membersOf(x).includes(S.user.user_id)).sort((a, b) => (a.date_from > b.date_from ? 1 : -1));
   main.innerHTML = `${calTabs('trips')}
-  <div class="page-head"><div class="t"><h1>${TH_MONTH_FULL[ui.m]} ${ui.y + 543}</h1><span class="muted small">ปฏิทินไปราชการ — ใครไปไหน วันไหน เห็นทั้งส่วน${mine.length ? ` • คุณมีกำหนดไปราชการ ${mine.length} รายการ` : ''}</span></div>
+  <div class="page-head"><div class="t"><h1>${TH_MONTH_FULL[ui.m]} ${ui.y + 543}</h1><span class="muted small">ใครไปราชการที่ไหน วันไหน${mine.length ? ` · คุณมีกำหนดไป ${mine.length} รายการ` : ''}</span></div>
     <div class="row"><button class="icon-btn" id="tp-prev" aria-label="เดือนก่อน">${icon('back')}</button><button class="btn sm" id="tp-today">วันนี้</button><button class="icon-btn" id="tp-next" aria-label="เดือนถัดไป">${icon('chev')}</button></div>
     <button class="btn pri" id="tp-add">${icon('plus', 16)}ลงไปราชการ</button></div>
   <div class="grid" style="grid-template-columns:minmax(0,2.2fr) minmax(280px,1fr);align-items:start" id="tp-grid">
@@ -68,7 +68,7 @@ function remove(id, app) {
 
 function form(x, app) {
   const isNew = !x;
-  const people = S.db.Users.filter((u) => u.role !== 'ผู้เยี่ยมชม' && u.status !== 'locked');
+  const people = staff();
   const f = x ? { ...x } : { title: '', place: '', members: S.user.user_id, date_from: ui.sel || iso(today()), date_to: ui.sel || iso(today()), note: '' };
   const sel = new Set(membersOf(f));
   const draw = (dlg) => {

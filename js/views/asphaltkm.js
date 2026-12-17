@@ -1,10 +1,10 @@
 // ===== ราคาวัสดุ › ยางแอสฟัลต์ › เทียบระยะทาง: ราคา Bulk ของแต่ละบริษัท + ค่าขนส่งจากโรงงานยางถึงหน้างาน → แหล่งไหนถูกสุดต่อชนิดยาง =====
 // โรงงานยาง = แหล่งวัสดุประเภท "ยางแอสฟัลต์" (ตาราง mat_sources) ผูกกับชื่อบริษัทในหน้าราคายาง (link) • บริษัทหนึ่งมีได้หลายโรงงาน
 // พิกัดหน้างาน / ระยะทาง / ราคาดีเซล / รถ ใช้ร่วมกับ ตรวจแผน › เทียบแหล่งวัสดุ (โครงการเดียวกัน ไม่ต้องกรอกซ้ำ)
-import { S, can, cfg } from '../store.js';
+import { S, canPrice, cfg } from '../store.js';
 import { call } from '../api.js';
 import { esc, $, $$, on, num, uniq, by, thDate } from '../util.js';
-import { toast, icon, empty, busy } from '../ui.js';
+import { toast, icon, empty, busy, hint } from '../ui.js';
 import { materialCatalog, copyAoa } from './prices.js';
 import { srcUi as ui, measure, kmOf, transport, TRUCKS, hasLL, gmap, gpin, kmDialog, merge, TH_BOX, saveSrcUi, addTransportRows, forgetKm } from './srccmp.js';
 import { parseLatLng, pickOnMap } from '../mappick.js';
@@ -31,7 +31,7 @@ export async function asphaltKmView(main, head) {
   const { TR } = await import('../data/transport.js');
   const price = num(ui.price), band = ui.price && !isNaN(price) ? Math.floor(price + 1e-9) : null, inBand = band !== null && !!TR.bands.t6[band];
   const cat = materialCatalog().filter((c) => c.group === 'ยางแอสฟัลต์' && !/บรรจุภัณฑ์/.test(c.src));
-  const edit = can('edit_price'), o = ui.o;
+  const edit = canPrice(), o = ui.o;
   const order = cfg('MatItems').filter((i) => i.kind === 'asphalt').sort(by('sort')).map((i) => i.name);
   const fuel = (S.db.Fuel || []).filter((r) => /ดีเซล/.test(r.fuel) && !/พรีเมี่ยม|premium/i.test(r.fuel));
   const quick = uniq(fuel.map((r) => r.province)).map((p) => fuel.filter((r) => r.province === p).reduce((m, r) => (!m || r.date > m.date ? r : m), null));
@@ -75,7 +75,8 @@ export async function asphaltKmView(main, head) {
 
   const total = plants().length, withLL = plants().filter(hasLL).length;
   main.innerHTML = `${head}
-  <div class="page-head"><div class="t"><h1>เทียบระยะทาง • ยางแอสฟัลต์</h1><span class="muted small">ปักหมุดหน้างาน → ระบบคำนวณระยะถนนไปทุกโรงงานยาง (OpenStreetMap) แล้วบวกค่าขนส่งตามตารางกรมบัญชีกลาง (ทางราบลาดยาง) เพื่อหาว่ายางแต่ละชนิดซื้อจากที่ไหนถูกสุด • ราคา = Bulk เดือนล่าสุดในหน้า ตารางราคา</span></div></div>
+  <div class="page-head"><div class="t"><h1>ซื้อยางแอสฟัลต์ที่ไหนคุ้มที่สุด</h1><span class="muted small">ปักหมุดหน้างาน แล้วดูว่ายางแต่ละชนิดซื้อจากโรงงานไหนถูกที่สุดเมื่อรวมค่าขนส่ง</span>
+      ${hint(['ระยะทางวัดตามถนนจริงจากแผนที่ แก้ตัวเลขเองได้', 'ค่าขนส่งคิดตามตารางกรมบัญชีกลาง (ทางราบลาดยาง)', 'ราคายางใช้ราคา Bulk เดือนล่าสุดจากหน้าตารางราคา'])}</div></div>
   <section class="card col" style="gap:12px">
     <div class="row wrap" style="gap:12px;align-items:flex-end">
       <label class="f" style="flex:1 1 280px">พิกัดหน้างาน<input class="inp" id="ak-o" value="${esc(o ? `${o.lat}, ${o.lng}` : '')}" placeholder="วางพิกัด เช่น 18.1446, 100.1403 หรือลิงก์ Google Maps"></label>
@@ -194,6 +195,6 @@ function bindEditor(main, redraw) {
       out.forEach((x) => x.source_id && forgetKm(x.source_id));
       merge(r.sources, r.items); draft = null;
       toast(`บันทึกพิกัดโรงงานยางแล้ว ${out.length} แห่ง`); redraw();
-    } catch (x) { err(/mat_sources|does not exist/.test(x.message) ? x.message + ' — ต้องรัน migration 2026-12-03_mat_sources.sql ก่อน' : x.message); busy(save, false); }
+    } catch (x) { err(/mat_sources|does not exist/.test(x.message) ? x.message + ' — ระบบยังไม่ได้เปิดใช้ส่วนแหล่งวัสดุ แจ้งผู้ดูแลระบบ' : x.message); busy(save, false); }
   };
 }

@@ -1,6 +1,13 @@
 // ===== ส่วนประกอบหน้าจอที่ใช้ซ้ำ =====
-import { esc, initials, $ } from './util.js';
+import { esc, initials, $, thDateTime } from './util.js';
 import { statusOf, userOf } from './store.js';
+
+/** ป้ายวัน-เวลาอัปเดตราคา: kind 'sync' = ดึงจากเว็บส่วนกลาง • 'edit' = กรอกเอง (by = รหัสผู้แก้) */
+export function stamp(at, { kind = 'edit', by = '', label = '' } = {}) {
+  if (!at) return `<span class="stamp none">${icon('clock', 13)}${esc(label || (kind === 'sync' ? 'ยังไม่มีบันทึกเวลาดึงข้อมูล' : 'ยังไม่มีบันทึกเวลาอัปเดต'))}</span>`;
+  const who = by && by !== 'auto' ? (userOf(by) || {}).full_name || by : '';
+  return `<span class="stamp ${kind}" title="${kind === 'sync' ? 'เวลาที่ระบบดึงข้อมูลจากเว็บส่วนกลางล่าสุด' : 'เวลาที่แก้ไขราคาล่าสุด'}">${icon('clock', 13)}${esc(label || (kind === 'sync' ? 'ดึงข้อมูลเมื่อ' : 'อัปเดตเมื่อ'))} ${esc(thDateTime(at))} น.${who ? ' • ' + esc(who) : ''}</span>`;
+}
 
 let toastTimer;
 export function toast(msg, kind = 'ok') {
@@ -62,7 +69,7 @@ export function statusPill(code) {
 /** ปุ่มสลับในแท็บปฏิทิน: ประชุม/อบรม | วันลา | ไปราชการ */
 export const calTabs = (cur) => `<div class="seg-ctl" role="tablist" style="align-self:flex-start">${[['meetings', 'ประชุม/อบรม'], ['leaves', 'วันลา'], ['trips', 'ไปราชการ']].map(([k, l]) => `<a href="#/${k}" role="tab" aria-selected="${k === cur}" class="${k === cur ? 'on' : ''}">${l}</a>`).join('')}</div>`;
 
-export const empty = (msg) => `<div class="empty">${esc(msg)}</div>`;
+export const empty = (msg) => `<div class="empty"><span class="empty-ic">${icon('leaf', 22)}</span><span>${esc(msg)}</span></div>`;
 
 export function busy(btn, on = true) {
   if (!btn) return;
@@ -75,6 +82,7 @@ export function busy(btn, on = true) {
 const P = {
   home: '<path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',
   list: '<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>',
+  clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
   cal: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
   task: '<path d="M9 4h6a1 1 0 0 1 1 1v1H8V5a1 1 0 0 1 1-1z"/><path d="M8 6H6a1 1 0 0 0-1 1v13a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V7a1 1 0 0 0-1-1h-2"/><path d="M9 13l2 2 4-4"/>',
   more: '<circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/>',
@@ -91,6 +99,10 @@ const P = {
   ruler: '<path d="M3 16.5L16.5 3 21 7.5 7.5 21z"/><path d="M7 13l2 2M10 10l2 2M13 7l2 2"/>',
   download: '<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>', copy: '<rect x="8" y="8" width="13" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/>', edit: '<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/>',
   trash: '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>', cols: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16M15 4v16"/>',
+  info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/>',
+  snow: '<path d="M12 2v20M3.3 7l17.4 10M20.7 7L3.3 17M9.5 3.5L12 6l2.5-2.5M9.5 20.5L12 18l2.5 2.5"/>',
   calc: '<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M8 7h8M8 11h.01M12 11h.01M16 11h.01M8 15h.01M12 15h.01M16 15v3M8 18h.01M12 18h.01"/>', phone: '<path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2"/>'
 };
+/** คำอธิบายเพิ่มเติมแบบพับได้ (แทนตัวหนังสือเทายาวใต้หัวข้อ) • items = ข้อความ HTML ที่เชื่อถือได้ ทีละข้อ */
+export const hint = (items, label = 'วิธีอ่านหน้านี้') => `<details class="hint"><summary>${icon('info', 15)}${esc(label)}</summary><ul>${items.filter(Boolean).map((x) => `<li>${x}</li>`).join('')}</ul></details>`;
 export const icon = (n, s = 20) => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${P[n] || ''}</svg>`;

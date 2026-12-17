@@ -1,8 +1,8 @@
 // ===== จุดเริ่มแอป: เข้าสู่ระบบ, เมนู, เปลี่ยนหน้า =====
 import { CONFIG } from './config.js';
 import { call, token, DEMO } from './api.js';
-import { S, load, isGuest, isAdmin, can, myOpenOrders, pendingFiles, pendingUsers, invalidate, badgeInfo, canAddPlan } from './store.js';
-import { esc, $, $$, on } from './util.js';
+import { S, load, isGuest, isAdmin, isKh, myUnit, can, myOpenOrders, pendingFiles, pendingUsers, invalidate, badgeInfo, canAddPlan, setting, syncAt } from './store.js';
+import { esc, $, $$, on, uniq, thDate, thDateTime } from './util.js';
 import { icon, avatar, toast, closeModal, markRouteModal } from './ui.js';
 import { loginView, linkLineFlow } from './views/login.js';
 import * as Home from './views/home.js';
@@ -17,6 +17,13 @@ import * as Settings from './views/settings.js';
 import * as Misc from './views/misc.js';
 import * as Prices from './views/prices.js';
 import * as Check from './views/check.js';
+import { openSearch, bindSearchKeys } from './search.js';
+
+// ของตกแต่งตามฤดู (หิมะ ไฟประดับ ป้ายทักทาย): เปิดเองช่วง 1 ธ.ค. – 10 ม.ค. • ผู้ใช้กดปุ่มเกล็ดหิมะเพื่อปิด/เปิด (จำในเครื่อง)
+const inSeason = () => { const d = new Date(); return d.getMonth() === 11 || (d.getMonth() === 0 && d.getDate() <= 10); };
+const decoOn = () => { const v = localStorage.getItem('deco'); return v ? v === 'on' : inSeason(); };
+const applyDeco = () => document.documentElement.classList.toggle('xmas', decoOn());
+applyDeco();
 
 const ROUTES = {
   home: { mod: Home, title: 'หน้าแรก', nav: 'home', guest: true },
@@ -35,6 +42,8 @@ const ROUTES = {
   settings: { mod: Settings, title: 'ตั้งค่าระบบ', nav: 'settings', admin: true },
   more: { mod: Misc, fn: 'more', title: 'เพิ่มเติม', nav: 'more' }
 };
+/** สมาชิกแขวงเปิดได้เฉพาะหน้าเหล่านี้ (ราคาวัสดุอ่านอย่างเดียว) */
+const KH_ROUTES = ['home', 'plans', 'plan', 'check', 'prices', 'fuel', 'profile', 'more'];
 
 export const app = {
   go: (h) => { if (location.hash === '#/' + h) render(); else location.hash = '#/' + h; },
@@ -59,7 +68,7 @@ async function boot() {
     navigator.serviceWorker.register('sw.js').catch(() => {});
   }
   window.addEventListener('hashchange', () => { closeModal(); render(); });
-  setupTip();
+  setupTip(); bindSearchKeys();
   if (token.get()) {
     try {
       load(await call('bootstrap'));
@@ -102,7 +111,7 @@ function render() {
   if (!S.user) return showLogin();
   let { name, arg } = parseHash();
   let r = ROUTES[name] || ROUTES.home;
-  if ((isGuest() && !r.guest) || (r.admin && !isAdmin())) { r = ROUTES.home; name = 'home'; }
+  if ((isGuest() && !r.guest) || (r.admin && !isAdmin()) || (isKh() && !KH_ROUTES.includes(name))) { r = ROUTES.home; name = 'home'; }
   shell(r);
   const main = $('#view');
   main.innerHTML = '';
@@ -116,14 +125,22 @@ function render() {
   if (arg && opened && opened !== before) markRouteModal(location.hash, '#/' + name);
 }
 
+const PRICE_MENU = [['น้ำมัน', 'prices/fuel'], ['ยางแอสฟัลต์', 'prices/asphalt'], ['วัสดุจากแหล่ง', 'prices/quarry'], ['คอนกรีต / ปูนซีเมนต์', 'prices/concrete'], ['เหล็กเส้น', 'prices/steel'], ['ท่อ คสล.', 'prices/pipe']];
+const CHECK_MENU = [['คำนวณ Factor F', 'check/factor'], ['ค่าดำเนินการและค่าเสื่อมราคา', 'check/op'], ['ค่าขนส่ง', 'check/transport'], ['เทียบแหล่งวัสดุ', 'check/source']];
 function menu() {
   if (isGuest()) return [{ k: 'home', label: 'Dashboard', href: 'home', cols: [] }];
+  if (isKh()) return [   // สมาชิกแขวง: 4 เมนู
+    { k: 'home', label: 'หน้าแรก', href: 'home', cols: [] },
+    { k: 'plans', label: 'ทะเบียนแผน', href: 'plans', cols: [['ทะเบียนแผน', 'big', [['ดูทะเบียนแผน', 'plans'], ...(canAddPlan() ? [['ลงทะเบียนแผนใหม่ (' + myUnit() + ')', 'plans/new']] : [])]]] },
+    { k: 'check', label: 'ตรวจแผน', href: 'check', cols: [['ตรวจแผน', 'big', CHECK_MENU]] },
+    { k: 'prices', label: 'ราคาวัสดุ', href: 'prices', cols: [['ราคาวัสดุ (อ่านอย่างเดียว)', 'big', PRICE_MENU]] }
+  ];
   const o = myOpenOrders().length, f = can('classify_file') ? pendingFiles().length : 0, pu = isAdmin() ? pendingUsers().length : 0;
   const m = [
     { k: 'home', label: 'หน้าแรก', href: 'home', cols: [['สำรวจ', 'big', [['ภาพรวมแผนทั้งเขต', 'home'], ['กราฟเปรียบเทียบ', 'home']]], ['ทางลัด', 'sm', [['งานสั่งการของฉัน', 'orders'], ['ประชุมที่กำลังจะมาถึง', 'meetings']]]] },
     { k: 'plans', label: 'ทะเบียนแผน', href: 'plans', cols: [['ทะเบียนแผนงาน', 'big', [['ดูทะเบียนแผน', 'plans'], ...(canAddPlan() ? [['ลงทะเบียนแผนใหม่', 'plans/new'], ['นำเข้าจาก Excel', 'plans/import']] : [])]]] },
-    { k: 'check', label: 'ตรวจแผน', href: 'check', cols: [['ตรวจแผน', 'big', [['คำนวณ Factor F', 'check/factor'], ['ค่าดำเนินการและค่าเสื่อมราคา', 'check/op'], ['ค่าขนส่ง', 'check/transport'], ['เทียบแหล่งวัสดุ', 'check/source']]]] },
-    { k: 'prices', label: 'ราคาวัสดุ', href: 'prices', cols: [['ราคาวัสดุ', 'big', [['น้ำมัน', 'prices/fuel'], ['ยางแอสฟัลต์', 'prices/asphalt'], ['วัสดุจากแหล่ง', 'prices/quarry'], ['คอนกรีต / ปูนซีเมนต์', 'prices/concrete'], ['เหล็กเส้น', 'prices/steel'], ['ท่อ คสล.', 'prices/pipe']]]] },
+    { k: 'check', label: 'ตรวจแผน', href: 'check', cols: [['ตรวจแผน', 'big', CHECK_MENU]] },
+    { k: 'prices', label: 'ราคาวัสดุ', href: 'prices', cols: [['ราคาวัสดุ', 'big', PRICE_MENU]] },
     { k: 'orders', label: 'งานสั่งการ', href: 'orders', badge: o, cols: [['งานสั่งการ', 'big', [['งานของฉัน', 'orders'], ...(can('record_order') ? [['บันทึกงานสั่งการ', 'orders/new']] : [])]]] },
     { k: 'meetings', label: 'ปฏิทิน', href: 'meetings', badge: calBadge(), cols: [['ปฏิทิน', 'big', [['ประชุม/อบรม', 'meetings'], ['วันลา', 'leaves'], ['ไปราชการ', 'trips']]], ['ทางลัด', 'sm', [...(can('manage_meeting') ? [['เพิ่มประชุม/อบรม', 'meetings/new']] : []), ['ลงวันลา', 'leaves/new'], ['ลงไปราชการ', 'trips/new']]]] },
     { k: 'files', label: 'คลังเอกสาร', href: 'files', badge: f, cols: [['ไฟล์จากกลุ่ม LINE', 'big', [['รอจัดหมวด', 'files'], ['เอกสารทั้งหมด', 'files/all']]], ['อ้างอิง', 'sm', [['เอกสารอ้างอิง / คู่มือ', 'files/ref']]]] },
@@ -146,28 +163,68 @@ function appBadge(n) {
 const TOP_KEYS = ['home', 'meetings', 'prices', 'files', 'more'];
 const MORE_KEYS = ['plans', 'check', 'orders', 'people', 'profile', 'settings', 'more'];
 const logo = (s) => `<img class="logo" src="icons/logo-tile.png" alt="" width="${s}" height="${s}">`;
-let shellKey = '', fly = { close() {} };
+let shellKey = '', fly = { close() {} }, fuelFI = null;
 
 /** เมนูสร้างครั้งเดียวแล้วคงอยู่ข้ามหน้า (สร้างใหม่เฉพาะเมื่อรายการ/ป้ายตัวเลขเปลี่ยน) — เปลี่ยนหน้าแล้วเมนูไม่กระพริบ */
 function shell(r) {
   const items = menu(), me = S.user;
-  const bn = isGuest() ? [] : [['home', 'หน้าแรก', 'home', 'home'], ['meetings', 'ปฏิทิน', 'cal', 'meetings'], ['prices', 'ราคาวัสดุ', 'fuel', 'prices'], ['files', 'คลังเอกสาร', 'file', 'files'], ['more', 'เพิ่มเติม', 'more', 'more']];
+  const bn = isGuest() ? [] : isKh()
+    ? [['home', 'หน้าแรก', 'home', 'home'], ['plans', 'ทะเบียนแผน', 'list', 'plans'], ['check', 'ตรวจแผน', 'calc', 'check'], ['prices', 'ราคาวัสดุ', 'fuel', 'prices'], ['more', 'เพิ่มเติม', 'more', 'more']]
+    : [['home', 'หน้าแรก', 'home', 'home'], ['meetings', 'ปฏิทิน', 'cal', 'meetings'], ['prices', 'ราคาวัสดุ', 'fuel', 'prices'], ['files', 'คลังเอกสาร', 'file', 'files'], ['more', 'เพิ่มเติม', 'more', 'more']];
   // ป้ายตัวเลขเมนูล่าง: คลังเอกสาร = ไฟล์รอจัดหมวด • เพิ่มเติม = งานสั่งการค้าง + ผู้ใช้รอยืนยัน
-  const o = isGuest() ? 0 : can('classify_file') ? pendingFiles().length : 0, more = isGuest() ? 0 : myOpenOrders().length + (isAdmin() ? pendingUsers().length : 0);
+  const o = isGuest() || isKh() ? 0 : can('classify_file') ? pendingFiles().length : 0, more = isGuest() || isKh() ? 0 : myOpenOrders().length + (isAdmin() ? pendingUsers().length : 0);
   appBadge(isGuest() ? 0 : badgeInfo().n);
-  const key = JSON.stringify([items, bn, o, more, me.user_id, me.full_name, me.line_picture_url, isGuest()]);
-  if (key !== shellKey || !$('#topnav')) { shellKey = key; build(items, bn, o, more, me); }
+  fuelFI = fuelInfo(); const tk = fuelNav(fuelFI);
+  const key = JSON.stringify([items, bn, o, more, me.user_id, me.full_name, me.line_picture_url, isGuest(), tk]);
+  if (key !== shellKey || !$('#topnav')) { shellKey = key; build(items, bn, o, more, me, tk); }
   sync(r);
 }
 
-function build(items, bn, o, more, me) {
+/* ---------- ราคาน้ำมันในเมนูบน (owner 2026-12-17 เลิกแถบวิ่ง): ป้ายเล็กมุมขวา = จังหวัดแรก/น้ำมันชนิดแรกในตั้งค่า • ชี้ค้าง = ตารางทุกจังหวัด • แตะ = หน้าราคาน้ำมัน ---------- */
+function fuelInfo() {
+  const rows = S.db.Fuel || [];
+  if (isGuest() || !rows.length) return null;
+  const provs = setting('fuel_provinces', '').split(',').map((x) => x.trim()).filter(Boolean);
+  const types = setting('fuel_types', '').split(',').map((x) => x.trim()).filter(Boolean);
+  const allP = uniq(rows.map((r) => r.province)), allF = uniq(rows.map((r) => r.fuel));
+  const P = (provs.filter((p) => allP.includes(p)).length ? provs.filter((p) => allP.includes(p)) : allP);
+  const F = (types.filter((f) => allF.includes(f)).length ? types.filter((f) => allF.includes(f)) : allF.slice(0, 2));
+  // ราคาล่าสุด + ส่วนต่างจากราคาก่อนเปลี่ยนครั้งล่าสุด ของแต่ละจังหวัด/ชนิด
+  const by = {};
+  rows.forEach((r) => { if (P.includes(r.province) && F.includes(r.fuel)) (by[r.province + '|' + r.fuel] = by[r.province + '|' + r.fuel] || []).push(r); });
+  const get = (p, f) => {
+    const l = (by[p + '|' + f] || []).sort((a, b) => (a.date > b.date ? 1 : -1)); if (!l.length) return null;
+    const cur = Number(l[l.length - 1].price), prv = l.length > 1 ? Number(l[l.length - 2].price) : null;
+    return { cur, d: prv === null ? 0 : +(cur - prv).toFixed(2) };
+  };
+  const first = P.map((p) => ({ p, f: F[0], v: get(p, F[0]) })).find((x) => x.v);
+  if (!first) return null;
+  return { P, F, get, first, last: rows.reduce((m, r) => (r.date > m ? r.date : m), ''), at: syncAt('fuel') };
+}
+const chg = (d) => (d ? `<i class="${d > 0 ? 'fu-up' : 'fu-dn'}">${d > 0 ? '▲' : '▼'}${Math.abs(d).toFixed(2)}</i>` : '');
+function fuelNav(fi) {
+  if (!fi) return '';
+  const { P, F, get, first, last, at } = fi;
+  const rows = P.map((p) => `<tr><td>${esc(p)}</td>${F.map((f) => { const v = get(p, f); return `<td>${v ? `<b>${v.cur.toFixed(2)}</b> ${chg(v.d)}` : '<span class="faint">—</span>'}</td>`; }).join('')}</tr>`).join('');
+  return `<div class="fuel-nav">
+    <a class="fuel-chip" href="#/prices/fuel" title="ราคาน้ำมันวันนี้ — ชี้ค้างเพื่อดูทุกจังหวัด แตะเพื่อเปิดหน้าราคาน้ำมัน">${icon('fuel', 15)}<span class="fl">${esc(first.f)} ${esc(first.p)}</span><b>${first.v.cur.toFixed(2)}</b>${chg(first.v.d)}</a>
+    <div class="fuel-pop" role="tooltip"><table><thead><tr><th>ราคาน้ำมัน (บาท/ลิตร)</th>${F.map((f) => `<th>${esc(f)}</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table>
+      <div class="fp-foot"><span>ราคา ณ ${esc(thDate(last))}${at ? ` · ดึงเมื่อ ${esc(thDateTime(at))} น.` : ''}</span><a href="#/prices/fuel">ดูกราฟและทุกชนิด ›</a></div></div>
+  </div>`;
+}
+const mFuel = (fi) => (fi ? `<a class="mfuel" href="#/prices/fuel" aria-label="ราคา${esc(fi.first.f)} ${esc(fi.first.p)} ${fi.first.v.cur.toFixed(2)} บาท">${icon('fuel', 14)}<b>${fi.first.v.cur.toFixed(2)}</b></a>` : '');
+function build(items, bn, o, more, me, tk) {
   $('#app').innerHTML = `
   <header class="topnav" id="topnav">
     <div class="bar"><div class="inner">
       <a class="brand" href="#/home">${logo(28)}<span>${esc(CONFIG.ORG_NAME)}</span></a>
       <nav class="tn-links" aria-label="เมนูหลัก">${items.map((m) => `<a class="tn-link" href="#/${m.href}" data-k="${m.k}">${esc(m.label)}${m.badge ? `<span class="badge">${m.badge}</span>` : ''}</a>`).join('')}</nav>
+      ${tk}
+      ${isGuest() ? '' : `<button class="icon-btn" id="btn-search" title="ค้นหาทั้งเว็บ (กด / หรือ Ctrl+K)" aria-label="ค้นหาทั้งเว็บ">${icon('search', 18)}</button>`}
       ${DEMO ? '<span class="tag gold">โหมดสาธิต</span>' : ''}
+      ${isKh() ? `<span class="tag green" title="บัญชีสมาชิกแขวง">${esc(myUnit())}</span>` : ''}
       ${isGuest() ? '<span class="tag gold">ผู้เยี่ยมชม</span>' : `<a href="#/profile" class="icon-btn" title="โปรไฟล์ของฉัน">${avatar(me, 28)}</a>`}
+      <button class="icon-btn deco-btn" id="btn-deco" title="ของตกแต่งเทศกาล (เปิด/ปิด)" aria-label="ของตกแต่งเทศกาล" aria-pressed="${decoOn()}">${icon('snow', 17)}</button>
       <button class="icon-btn" id="btn-logout" title="ออกจากระบบ" aria-label="ออกจากระบบ">${icon('out', 18)}</button>
     </div></div>
     <div class="fly">${items.filter((m) => m.cols.length).map((m) => `<div class="panel" data-p="${m.k}">${m.cols.map((c, ci) => `<div class="c ${c[1]}"><span class="colh">${esc(c[0])}</span>${c[2].map((l, li) => `<a href="#/${l[1]}" style="animation-delay:${ci * 60 + 30 + li * 22}ms">${esc(l[0])}</a>`).join('')}</div>`).join('')}</div>`).join('')}</div>
@@ -187,34 +244,42 @@ function build(items, bn, o, more, me) {
     box.style.height = p ? p.offsetHeight + 'px' : '0px';
     cur = p ? k : null;
   };
-  // เปิดอยู่แล้ว = สลับทันที • ยังไม่เปิด = รอเล็กน้อย (กันเมนูเด้งตอนเมาส์ผ่าน) • แท็บที่ไม่มีเมนูย่อย = หน่วงก่อนปิด
+  // แบบ apple.com (owner 2026-12-17): ต้องชี้ค้างที่แท็บครู่หนึ่งเมนูถึงจะเปิด — เลื่อนเมาส์ผ่านเฉย ๆ ไม่เปิด
+  // ยังไม่เปิด = รอ 380 ms และยกเลิกถ้าเมาส์ออกจากแท็บก่อน • เปิดอยู่แล้ว = สลับแท็บหลังพัก 150 ms (กันกระพริบตอนลากเฉียงลงเมนู)
+  const OPEN_MS = 380, SWITCH_MS = 150;
   const enter = (k) => {
     clearTimeout(t);
     const p = panelOf(k);
-    if (cur && p) show(k);
-    else if (cur) t = setTimeout(() => show(null), 160);
-    else if (p) t = setTimeout(() => show(k), 110);
+    if (cur === k) return;
+    if (cur) t = setTimeout(() => show(p ? k : null), p ? SWITCH_MS : 220);
+    else if (p) t = setTimeout(() => show(k), OPEN_MS);
   };
   on(tn, '.tn-link', 'mouseenter', (e, el) => enter(el.dataset.k));
+  on(tn, '.tn-link', 'mouseleave', () => { if (!cur) clearTimeout(t); });
+  on(tn, '.fuel-nav', 'mouseenter', () => enter('fuel'));   // ไปชี้ราคาน้ำมัน = ปิดเมนูย่อยที่เปิดค้าง (ไม่ซ้อนกัน)
   on(tn, '.tn-link', 'focus', (e, el) => show(el.dataset.k));
   tn.addEventListener('mouseleave', () => { clearTimeout(t); t = setTimeout(() => show(null), 140); });
   box.addEventListener('mouseenter', () => clearTimeout(t));
   $('#dim').addEventListener('mouseenter', () => show(null));
   $$('.fly a', tn).forEach((a) => a.addEventListener('click', () => show(null)));
   $('#btn-logout').onclick = () => logout();
-  fly = { close: () => show(null) };
+  if ($('#btn-search')) $('#btn-search').onclick = () => openSearch();
+  $('#btn-deco').onclick = (e) => { localStorage.setItem('deco', decoOn() ? 'off' : 'on'); applyDeco(); e.currentTarget.setAttribute('aria-pressed', decoOn()); toast(decoOn() ? 'เปิดของตกแต่งเทศกาลแล้ว' : 'ปิดของตกแต่งเทศกาลแล้ว'); };
+  fly ={ close: () => show(null) };
 }
 
 function sync(r) {
   const k = r.nav;
   $$('#topnav .tn-link').forEach((a) => a.classList.toggle('on', a.dataset.k === k));
+  const kh = isKh(), tops = kh ? ['home', 'plans', 'check', 'prices', 'more'] : TOP_KEYS;
   $$('.bottomnav a').forEach((a) => {
-    const onk = a.dataset.k === k || (a.dataset.k === 'more' && MORE_KEYS.includes(k));
+    const onk = a.dataset.k === k || (a.dataset.k === 'more' && !tops.includes(k) && (kh || MORE_KEYS.includes(k)));
     a.classList.toggle('on', onk);
     if (onk) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
   });
-  $('#mhead').innerHTML = `${TOP_KEYS.includes(k) || isGuest() ? logo(30) : `<a class="icon-btn" href="#/more" aria-label="กลับ">${icon('back')}</a>`}<h1 class="grow">${esc(r.title)}</h1>${DEMO ? '<span class="tag gold">สาธิต</span>' : ''}${isGuest() ? `<button class="icon-btn" id="btn-logout-m" aria-label="ออกจากระบบ">${icon('out', 18)}</button>` : `<a href="#/profile">${avatar(S.user, 30)}</a>`}`;
+  $('#mhead').innerHTML = `${tops.includes(k) || isGuest() ? logo(30) : `<a class="icon-btn" href="#/more" aria-label="กลับ">${icon('back')}</a>`}<h1 class="grow">${esc(r.title)}</h1>${isGuest() ? '' : `<button class="icon-btn" id="btn-search-m" aria-label="ค้นหาทั้งเว็บ">${icon('search', 19)}</button>`}${mFuel(fuelFI)}${DEMO ? '<span class="tag gold">สาธิต</span>' : ''}${isGuest() ? `<button class="icon-btn" id="btn-logout-m" aria-label="ออกจากระบบ">${icon('out', 18)}</button>` : `<a href="#/profile">${avatar(S.user, 30)}</a>`}`;
   const bm = $('#btn-logout-m'); if (bm) bm.onclick = () => logout();
+  const sm = $('#btn-search-m'); if (sm) sm.onclick = () => openSearch();
   fly.close();
 }
 
