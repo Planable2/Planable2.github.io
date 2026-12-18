@@ -92,9 +92,9 @@ function personal(side, yearPlans) {
 }
 
 /* ---------- หน้าแรก (2026-12-18, owner: กราฟสรุปสวย ๆ แบบเว็บ Apple • รายงานเต็มย้ายไป Dashboard) ---------- */
-const RING_FALLBACK = { 'แขวงส่งแล้ว': '#0071E3', 'ส่งกรมแล้ว': '#30B0C7', 'กรมเห็นชอบ': '#34C759', 'ยังไม่ส่ง': '#C7C7CC' };
-/** สีของกลุ่มสถานะ = สีสถานะแรกของกลุ่มนั้นในตั้งค่า (ชุดเดียวกับกราฟใน Dashboard) */
-const gColor = (g) => (planStatuses().find((s) => s.dash_group === g) || {}).color || RING_FALLBACK[g] || '#8E8E93';
+const RING_FALLBACK = { 'แขวงส่งแล้ว': '#4F9FF2', 'ส่งกรมแล้ว': '#0B55B0', 'กรมเห็นชอบ': '#2E9E4F', 'ยังไม่ส่ง': '#BFC0C6' };
+/** สีของกลุ่มสถานะ = สีสถานะแรกของกลุ่มนั้นในตั้งค่า • "ยังไม่ส่ง" ใช้สถานะสุดท้าย (รอแขวงส่ง = เทาอ่อน ห่างจากสีฟ้าข้าง ๆ) */
+const gColor = (g) => { const l = planStatuses().filter((s) => s.dash_group === g); return (l[g === 'ยังไม่ส่ง' ? l.length - 1 : 0] || {}).color || RING_FALLBACK[g] || '#8E8E93'; };
 /** "เขต (3), แขวง 1 (2)" จากรายการแผน */
 const uniqUnits = (l) => { const c = {}; l.forEach((p) => (c[p.unit] = (c[p.unit] || 0) + 1)); return Object.keys(c).map((k) => uLabel(k) + ' (' + c[k] + ')').join(', '); };
 const pctOf = pctInt;
@@ -124,7 +124,7 @@ function setModel(kind, yearPlans) {
   const base = yearPlans.filter((p) => p.pg === 'กรมเห็นชอบ'), PS = procStatuses();
   const cum = colsFor('proc').filter((c) => c.k.indexOf('p_') === 0).map((c, i) => ({ k: c.k, l: c.l, lv: i + 1, color: c.color, f: c.f }));
   return { title: 'การจัดซื้อจัดจ้าง', base, baseTxt: 'นับจากแผนที่กรมเห็นชอบแล้ว', def: cum.length ? cum[cum.length - 1].k : '',
-    segs: [{ name: 'รอเริ่มจัดซื้อ', lv: 0, color: '#C7C7CC', list: base.filter((p) => !p.proc) }].concat(PS.map((s, i) => ({ name: nowName(s), lv: i + 1, color: s.color, list: base.filter((p) => p.status === s.status_code) }))), cum };
+    segs: [{ name: 'รอเริ่มจัดซื้อ', lv: 0, color: gColor('กรมเห็นชอบ'), list: base.filter((p) => !p.proc) }].concat(PS.map((s, i) => ({ name: nowName(s), lv: i + 1, color: s.color, list: base.filter((p) => p.status === s.status_code) }))), cum };
 }
 
 /** โดนัท: ชิ้น = ขั้นที่แผนอยู่ตอนนี้ • ชิ้นที่นับเข้า % ที่เลือกเป็นสีเต็ม ที่เหลือจาง */
