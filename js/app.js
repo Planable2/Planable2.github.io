@@ -27,7 +27,7 @@ applyDeco();
 
 const ROUTES = {
   home: { mod: Home, title: 'หน้าแรก', nav: 'home', guest: true },
-  dash: { mod: Home, fn: 'dashboard', title: 'Dashboard แผนงาน', nav: 'dash', guest: true },
+  dash: { mod: Home, fn: 'dashboard', title: 'ตารางสรุปสถานะ', nav: 'plans', guest: true },
   plans: { mod: Plans, title: 'ทะเบียนแผน', nav: 'plans' },
   plan: { mod: Plans, fn: 'detail', title: 'รายละเอียดแผน', nav: 'plans' },
   check: { mod: Check, title: 'ตรวจแผน', nav: 'check' },
@@ -129,19 +129,18 @@ function render() {
 const PRICE_MENU = [['น้ำมัน', 'prices/fuel'], ['ยางแอสฟัลต์', 'prices/asphalt'], ['วัสดุจากแหล่ง', 'prices/quarry'], ['คอนกรีต / ปูนซีเมนต์', 'prices/concrete'], ['เหล็กเส้น', 'prices/steel'], ['ท่อ คสล.', 'prices/pipe']];
 const CHECK_MENU = [['คำนวณ Factor F', 'check/factor'], ['ค่าดำเนินการและค่าเสื่อมราคา', 'check/op'], ['ค่าขนส่ง', 'check/transport'], ['เทียบแหล่งวัสดุ', 'check/source']];
 function menu() {
-  if (isGuest()) return [{ k: 'home', label: 'หน้าแรก', href: 'home', cols: [] }, { k: 'dash', label: 'Dashboard', href: 'dash', cols: [] }];
+  // ตารางสรุปสถานะ (route dash) = แท็บที่ 2 ของทะเบียนแผน → ใช้ k 'plans' ให้แท็บทะเบียนแผนติดสี • ผู้เยี่ยมชมไม่มีทะเบียนแผน จึงเห็นเป็นเมนู "ตารางสรุป"
+  if (isGuest()) return [{ k: 'home', label: 'หน้าแรก', href: 'home', cols: [] }, { k: 'plans', label: 'ตารางสรุป', href: 'dash', cols: [] }];
   if (isKh()) return [   // สมาชิกแขวง: 4 เมนู
     { k: 'home', label: 'หน้าแรก', href: 'home', cols: [] },
-    { k: 'dash', label: 'Dashboard', href: 'dash', cols: [] },
-    { k: 'plans', label: 'ทะเบียนแผน', href: 'plans', cols: [['ทะเบียนแผน', 'big', [['ดูทะเบียนแผน', 'plans'], ...(canAddPlan() ? [['ลงทะเบียนแผนใหม่ (' + myUnit() + ')', 'plans/new']] : [])]]] },
+    { k: 'plans', label: 'ทะเบียนแผน', href: 'plans', cols: [['ทะเบียนแผน', 'big', [['ดูทะเบียนแผน', 'plans'], ['ตารางสรุปสถานะ', 'dash'], ...(canAddPlan() ? [['ลงทะเบียนแผนใหม่ (' + myUnit() + ')', 'plans/new']] : [])]]] },
     { k: 'check', label: 'ตรวจแผน', href: 'check', cols: [['ตรวจแผน', 'big', CHECK_MENU]] },
     { k: 'prices', label: 'ราคาวัสดุ', href: 'prices', cols: [['ราคาวัสดุ (อ่านอย่างเดียว)', 'big', PRICE_MENU]] }
   ];
   const o = myOpenOrders().length, f = can('classify_file') ? pendingFiles().length : 0, pu = isAdmin() ? pendingUsers().length : 0;
   const m = [
-    { k: 'home', label: 'หน้าแรก', href: 'home', cols: [['สำรวจ', 'big', [['ภาพรวมแผนทั้งเขต', 'home'], ['Dashboard แผนงาน', 'dash']]], ['ทางลัด', 'sm', [['งานสั่งการของฉัน', 'orders'], ['ประชุมที่กำลังจะมาถึง', 'meetings']]]] },
-    { k: 'dash', label: 'Dashboard', href: 'dash', cols: [['Dashboard แผนงาน', 'big', [['สถานะแผนทุกหน่วยงาน', 'dash'], ['สร้างกราฟเปรียบเทียบเอง', 'dash']]]] },
-    { k: 'plans', label: 'ทะเบียนแผน', href: 'plans', cols: [['ทะเบียนแผนงาน', 'big', [['ดูทะเบียนแผน', 'plans'], ...(canAddPlan() ? [['ลงทะเบียนแผนใหม่', 'plans/new'], ['นำเข้าจาก Excel', 'plans/import']] : [])]]] },
+    { k: 'home', label: 'หน้าแรก', href: 'home', cols: [['สำรวจ', 'big', [['ภาพรวมแผนทั้งเขต', 'home'], ['ตารางสรุปสถานะ', 'dash']]], ['ทางลัด', 'sm', [['งานสั่งการของฉัน', 'orders'], ['ประชุมที่กำลังจะมาถึง', 'meetings']]]] },
+    { k: 'plans', label: 'ทะเบียนแผน', href: 'plans', cols: [['ทะเบียนแผนงาน', 'big', [['ดูทะเบียนแผน', 'plans'], ['ตารางสรุปสถานะ', 'dash'], ...(canAddPlan() ? [['ลงทะเบียนแผนใหม่', 'plans/new'], ['นำเข้าจาก Excel', 'plans/import']] : [])]]] },
     { k: 'check', label: 'ตรวจแผน', href: 'check', cols: [['ตรวจแผน', 'big', CHECK_MENU]] },
     { k: 'prices', label: 'ราคาวัสดุ', href: 'prices', cols: [['ราคาวัสดุ', 'big', PRICE_MENU]] },
     { k: 'orders', label: 'งานสั่งการ', href: 'orders', badge: o, cols: [['งานสั่งการ', 'big', [['งานของฉัน', 'orders'], ...(can('record_order') ? [['บันทึกงานสั่งการ', 'orders/new']] : [])]]] },
