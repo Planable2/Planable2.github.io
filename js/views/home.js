@@ -1,10 +1,10 @@
 // ===== หน้าแรก / Dashboard =====
-import { S, plans, planYears, defaultYear, units, offices, statuses, procStatuses, isGuest, myOpenOrders, attendeesOf, currentFY, orderDone, assigneesOf, isKh, myUnit, syncAt } from '../store.js';
+import { S, plans, planYears, defaultYear, units, offices, statuses, procStatuses, planStatuses, PLAN_GROUPS, isGuest, myOpenOrders, attendeesOf, currentFY, orderDone, assigneesOf, isKh, myUnit, syncAt } from '../store.js';
 import { esc, $, on, mil, money, thDate, toDate, today, daysBetween, TH_DOW, loadXLSX, truthy } from '../util.js';
 /** ชื่อเล่น/ชื่อต้นสำหรับคำทักทาย (ตัดคำนำหน้า) • ชื่อในวงเล็บเหลี่ยมของบัญชีสาธิตใช้ทั้งชื่อ */
 const firstName = (n) => { const s = String(n || '').trim().replace(/^(นาย|นางสาว|นาง|น\.ส\.)\s*/, ''); return s.startsWith('[') ? s.replace(/[\[\]]/g, '') : s.split(/\s+/)[0]; };
 import { chart } from '../charts.js';
-import { officeHTML, summaryHTML, heatHTML, pendingHTML, imageDialog, uLabel, MODES, progOptions, defaultProg, seriesFor, codeFor, progOf } from '../report.js';
+import { officeHTML, summaryHTML, heatHTML, pendingHTML, imageDialog, uLabel, MODES, progOptions, defaultProg, seriesFor, codeFor, progOf, tally, colsFor } from '../report.js';
 import { modal, modalHead, avatarStack, icon, toast, stamp } from '../ui.js';
 
 const ui = { year: null, type: 'office', mode: 'plan', measure: 'count', prog: '', unit: 'all', office: 'all', cb: null };
@@ -17,7 +17,8 @@ const VIEWS_T = [['office', 'ตารางแยกสำนัก'], ['sum', 
 const VIEWS_C = [['stack', 'แท่งแนวนอน'], ['col', 'แท่งแนวตั้ง'], ['donut', 'วงกลม'], ['prog', '% ส่งแล้ว']];
 const cbDefault = () => ({ metric: 'budget', group: 'unit', split: 'year', type: 'col', years: Object.fromEntries(planYears().map((y) => [y, true])), unit: 'all', office: 'all', status: 'all' });
 
-export function view(main, arg, app) {
+/** Dashboard แผนงาน (เดิมคือหน้าแรก): KPI + รายงานสถานะ (ตาราง/กราฟ) + สร้างกราฟเอง */
+export function dashboard(main, arg, app) {
   if (!ui.year || !planYears().includes(ui.year)) ui.year = defaultYear();
   if (!ui.cb) ui.cb = cbDefault();
   if (!VIEWS_T.concat(VIEWS_C).some((v) => v[0] === ui.type)) ui.type = 'office';
@@ -35,8 +36,7 @@ export function view(main, arg, app) {
   const mobile = window.innerWidth <= 860, isTable = VIEWS_T.some((t) => t[0] === ui.type);
   main.innerHTML = `
   <div class="page-head home-head">
-    <div class="t"><span class="muted small row wrap" style="gap:4px 10px"><span>${isGuest() ? 'ยินดีต้อนรับ (ผู้เยี่ยมชม)' : 'สวัสดีคุณ' + esc(firstName(S.user.full_name)) + (isKh() ? ' จาก' + esc(uLabel(myUnit())) : '')} · วัน${TH_DOW[new Date().getDay()]}ที่ ${thDate(new Date())}</span><span class="season">${icon('snow', 13)}สุขสันต์วันคริสต์มาสและเทศกาลปีใหม่</span></span>
-      <h1>ภาพรวมแผนทั้งเขต ปีงบ ${ui.year}</h1></div>
+    <div class="t"><h1>Dashboard แผนงาน <span class="h-sub">ปีงบ ${ui.year}</span></h1><span class="muted small">สถานะแผนของทุกแขวงและเขต ดูเป็นตารางหรือกราฟ และสร้างกราฟเปรียบเทียบเองได้</span></div>
     <label class="row small muted" style="background:var(--card);border:1px solid var(--line);border-radius:10px;padding:0 4px 0 12px;height:36px">ปีงบประมาณ
       <select id="h-year" class="inp" style="height:28px;width:auto;border:0;border-radius:7px;background:var(--accent-soft);color:var(--accent-ink);font-weight:600">${years.length ? years.map((y) => `<option value="${y}" ${y === ui.year ? 'selected' : ''}>${y}${y === fy ? ' (ปัจจุบัน)' : ''}</option>`).join('') : `<option>${fy}</option>`}</select></label>
     <button class="btn" id="h-img" title="ส่งออกสถานะเป็นภาพ" aria-label="ส่งออกสถานะเป็นภาพ">${icon('image', 16)}ส่งออกเป็นภาพ</button>
@@ -66,7 +66,6 @@ export function view(main, arg, app) {
     <div id="h-chart"></div>
     <span class="faint">${isTable ? 'ตัวเลขสะสม: แผนที่ส่งกรมแล้วนับรวมใน "ส่งแผนแล้ว" ด้วย • คลิกแถวหน่วยงานเพื่อดูแยกสำนัก' : 'ชี้/แตะที่กราฟเพื่อดูตัวเลข • คลิกหน่วยงานเพื่อดูกราฟย่อยแยกสำนัก • แผนของเขตนับ "ส่งแล้ว" เมื่อส่งกรม'}</span>
   </section>
-  <div class="h-side" id="h-side"></div>
   ${mobile ? `<details class="card" id="h-bd" ${ui.bopen ? 'open' : ''}><summary class="hb-sum"><b>เปรียบเทียบทั้งเขต • สร้างกราฟเอง</b><span class="faint">แตะเพื่อเปิด</span></summary><section class="col" style="gap:14px;margin-top:12px" id="h-builder"></section></details>`
     : '<section class="card col" style="gap:14px" id="h-builder"></section>'}`;
   if ($('#h-bd')) $('#h-bd').ontoggle = () => (ui.bopen = $('#h-bd').open);
@@ -93,10 +92,23 @@ export function view(main, arg, app) {
   }
   on(main, '#h-chart [data-cat]', 'click', (e, el) => drill(el.dataset.cat, yearPlans));
 
-  // ----- ด้านขวา (บุคลากร) -----
-  const side = $('#h-side');
-  if (isGuest()) { side.remove(); }
-  else if (isKh()) {
+  builder($('#h-builder'), all, app);
+
+  $('#h-year').onchange = (e) => { ui.year = Number(e.target.value); dashboard(main, arg, app); };
+  $('#h-unit').onchange = (e) => { ui.unit = e.target.value; dashboard(main, arg, app); };
+  $('#h-office').onchange = (e) => { ui.office = e.target.value; dashboard(main, arg, app); };
+  $('#h-type').onchange = (e) => { ui.type = e.target.value; saveView(); dashboard(main, arg, app); };
+  on(main, '#h-measure button', 'click', (e, b) => { ui.measure = b.dataset.v; saveView(); dashboard(main, arg, app); });
+  on(main, '#h-mode button', 'click', (e, b) => { ui.mode = b.dataset.v; ui.prog = defaultProg(ui.mode); saveView(); dashboard(main, arg, app); });
+  if ($('#h-prog')) $('#h-prog').onchange = (e) => { ui.prog = e.target.value; saveView(); dashboard(main, arg, app); };
+  $('#h-export').onclick = () => exportYear(yearPlans);
+  const img = () => imageDialog(set, { year: ui.year, filter: [ui.unit === 'all' ? '' : uLabel(ui.unit), ui.office === 'all' ? '' : ui.office].filter(Boolean).join(' • '), kind: { sum: 'summary', heat: 'heat', stack: 'bars', col: 'bars', donut: 'donut', prog: 'brief' }[ui.type] || 'office', mode: ui.mode, prog: ui.prog, measure: ui.measure });
+  $('#h-img').onclick = img; $('#h-img2').onclick = img;
+}
+
+/** การ์ดส่วนตัวบนหน้าแรก: แผนเลยกำหนด • งานสั่งการ • ประชุม • ราคาน้ำมัน (สมาชิกแขวง = แผนของแขวงตัวเอง) */
+function personal(side, yearPlans) {
+  if (isKh()) {
     // สมาชิกแขวง: สรุปแผนของแขวงตัวเอง (ปีที่เลือก) + ราคาน้ำมัน — ไม่มีงานสั่งการ/ประชุม
     const mu = myUnit(), my = yearPlans.filter((p) => p.unit === mu), myLate = my.filter((p) => p.late).length;
     const fix = my.filter((p) => p.st && truthy(p.st.need_reason)).length, todo = my.filter((p) => p.pg === 'ยังไม่ส่ง').length;
@@ -110,26 +122,90 @@ export function view(main, arg, app) {
     const lateO = mine.filter((o) => toDate(o.due_date) < t0).length, nearO = mine.filter((o) => { const d = daysBetween(t0, o.due_date); return d >= 0 && d <= 3; }).length;
     const ups = S.db.Meetings.filter((m) => m.status !== 'cancelled' && toDate(m.date) >= t0).sort((a, b) => (a.date + a.start > b.date + b.start ? 1 : -1)).slice(0, 4);
     side.innerHTML = `
-      ${late.length && ui.year === currentFY() ? `<a class="note red" href="#/plans">${icon('warn')}<span class="grow"><b>เลยกำหนดรอบส่ง ${late.length} แผน</b><br>${Object.keys(lateBy).map((k) => esc(uLabel(k)) + ' (' + lateBy[k] + ')').join(', ')}</span>${icon('chev', 16)}</a>` : ''}
       <a class="card row" href="#/orders" style="color:var(--ink)"><span class="kpi" style="padding:0;background:none"><span class="v" style="color:var(--gold-ink)">${mine.length}</span></span><span class="grow"><b>งานสั่งการของคุณ</b><br><span class="muted small">ค้าง ${mine.length} งาน${lateO ? ' • เลยกำหนด ' + lateO : ''}${nearO ? ' • ใกล้กำหนด ' + nearO : ''}</span></span>${icon('chev', 16)}</a>
       <section class="card col" style="gap:8px"><div class="row"><h3 class="grow">ประชุมที่กำลังจะมาถึง</h3><a href="#/meetings" class="small">ดูปฏิทิน</a></div>
         ${ups.length ? ups.map((m) => { const d = toDate(m.date), mineM = attendeesOf(m.meeting_id).includes(S.user.user_id); return `<a href="#/meetings/${esc(m.meeting_id)}" class="row" style="color:var(--ink);padding:8px 0;border-top:1px solid var(--line2);align-items:flex-start"><span style="width:50px;border-radius:16px;background:${daysBetween(t0, d) === 0 ? 'var(--accent)' : 'var(--soft2)'};color:${daysBetween(t0, d) === 0 ? '#fff' : 'var(--ink)'};display:flex;flex-direction:column;align-items:center;padding:5px 0;flex-shrink:0"><span style="font-size:11px">${TH_DOW[d.getDay()].slice(0, 2)}.</span><b style="font-family:var(--head);font-size:19px;font-weight:500">${d.getDate()}</b></span><span class="col grow" style="gap:3px"><b class="small">${esc(m.title)}</b><span class="faint">${esc(m.start || '')} น. • ${esc(m.place || '')}</span>${avatarStack(attendeesOf(m.meeting_id), 24, 6)}${mineM ? '<span class="tag gold" style="align-self:flex-start">คุณต้องเข้า</span>' : ''}</span></a>`; }).join('') : '<span class="faint">ไม่มีประชุมที่กำลังจะมาถึง</span>'}
       </section>
       ${fuelCard()}`;
   }
+}
 
-  builder($('#h-builder'), all, app);
+/* ---------- หน้าแรก (2026-12-18, owner: กราฟสรุปสวย ๆ แบบเว็บ Apple • รายงานเต็มย้ายไป Dashboard) ---------- */
+const RING_FALLBACK = { 'แขวงส่งแล้ว': '#0071E3', 'ส่งกรมแล้ว': '#30B0C7', 'กรมเห็นชอบ': '#34C759', 'ยังไม่ส่ง': '#C7C7CC' };
+/** สีของกลุ่มสถานะ = สีสถานะแรกของกลุ่มนั้นในตั้งค่า (ชุดเดียวกับกราฟใน Dashboard) */
+const gColor = (g) => (planStatuses().find((s) => s.dash_group === g) || {}).color || RING_FALLBACK[g] || '#8E8E93';
+/** "เขต (3), แขวง 1 (2)" จากรายการแผน */
+const uniqUnits = (l) => { const c = {}; l.forEach((p) => (c[p.unit] = (c[p.unit] || 0) + 1)); return Object.keys(c).map((k) => uLabel(k) + ' (' + c[k] + ')').join(', '); };
+const pctOf = (v, n) => (n ? Math.round((v / n) * 100) : 0);
+/** วงแหวนซ้อน 3 ชั้น (ส่งแผนแล้ว / ส่งกรมแล้ว / กรมเห็นชอบ) • วาดเป็น SVG เคลื่อนไหวตอนเปิดหน้า */
+function rings(items) {
+  const R = [86, 66, 46], W = 15;
+  return `<svg class="hx-rings" viewBox="0 0 200 200" role="img" aria-label="${esc(items.map((it) => it.l + ' ' + it.p + '%').join(', '))}">${items.map((it, i) => {
+    const r = R[i], c = 2 * Math.PI * r, off = c * (1 - Math.min(100, it.p) / 100);
+    return `<circle cx="100" cy="100" r="${r}" fill="none" stroke="${esc(it.color)}" stroke-opacity=".16" stroke-width="${W}"/>
+      <circle class="hx-arc" cx="100" cy="100" r="${r}" fill="none" stroke="${esc(it.color)}" stroke-width="${W}" stroke-linecap="round" transform="rotate(-90 100 100)" stroke-dasharray="${c.toFixed(1)}" style="--c:${c.toFixed(1)};--o:${off.toFixed(1)};stroke-dashoffset:${off.toFixed(1)};animation-delay:${i * 120}ms" data-tip="${esc(it.l + '|' + it.v + ' จาก ' + it.n + ' แผน (' + it.p + '%)')}"/>`;
+  }).join('')}</svg>`;
+}
 
-  $('#h-year').onchange = (e) => { ui.year = Number(e.target.value); view(main, arg, app); };
-  $('#h-unit').onchange = (e) => { ui.unit = e.target.value; view(main, arg, app); };
-  $('#h-office').onchange = (e) => { ui.office = e.target.value; view(main, arg, app); };
-  $('#h-type').onchange = (e) => { ui.type = e.target.value; saveView(); view(main, arg, app); };
-  on(main, '#h-measure button', 'click', (e, b) => { ui.measure = b.dataset.v; saveView(); view(main, arg, app); });
-  on(main, '#h-mode button', 'click', (e, b) => { ui.mode = b.dataset.v; ui.prog = defaultProg(ui.mode); saveView(); view(main, arg, app); });
-  if ($('#h-prog')) $('#h-prog').onchange = (e) => { ui.prog = e.target.value; saveView(); view(main, arg, app); };
-  $('#h-export').onclick = () => exportYear(yearPlans);
-  const img = () => imageDialog(set, { year: ui.year, filter: [ui.unit === 'all' ? '' : uLabel(ui.unit), ui.office === 'all' ? '' : ui.office].filter(Boolean).join(' • '), kind: { sum: 'summary', heat: 'heat', stack: 'bars', col: 'bars', donut: 'donut', prog: 'brief' }[ui.type] || 'office', mode: ui.mode, prog: ui.prog, measure: ui.measure });
-  $('#h-img').onclick = img; $('#h-img2').onclick = img;
+export function view(main, arg, app) {
+  if (!ui.year || !planYears().includes(ui.year)) ui.year = defaultYear();
+  const years = planYears(), fy = currentFY();
+  const yearPlans = plans().filter((p) => p.fiscal_year === ui.year);
+  const sum = (l) => l.reduce((a, p) => a + p.budget, 0);
+  const t = tally(yearPlans, colsFor('plan')), n = t.n || 0;
+  const RG = [['sent', 'ส่งแผนแล้ว', 'แขวงส่งแล้ว'], ['dept', 'ส่งกรมแล้ว', 'ส่งกรมแล้ว'], ['ok', 'กรมเห็นชอบ', 'กรมเห็นชอบ']].map(([k, l, g]) => ({ l, v: t[k] || 0, n, p: pctOf(t[k] || 0, n), color: gColor(g) }));
+  const groups = PLAN_GROUPS.map((g) => { const l = yearPlans.filter((p) => p.pg === g); return { g, n: l.length, b: sum(l), color: gColor(g) }; });
+  const PS = procStatuses(), procCounts = PS.map((s) => ({ s, n: yearPlans.filter((p) => p.status === s.status_code).length }));
+  const us = units().filter((u) => yearPlans.some((p) => p.unit === u.name));
+  const offs = offices().map((o) => { const l = yearPlans.filter((p) => p.office === o.short); return { o: o.short, n: l.length, b: sum(l) }; }).filter((x) => x.n).sort((a, b) => b.b - a.b);
+  const maxB = Math.max(1, ...offs.map((x) => x.b));
+  const fixL = yearPlans.filter((p) => p.st && truthy(p.st.need_reason)).sort((a, b) => b.rounds - a.rounds), lateL = yearPlans.filter((p) => p.late);
+  const hello = isGuest() ? 'ยินดีต้อนรับ (ผู้เยี่ยมชม)' : 'สวัสดีคุณ' + esc(firstName(S.user.full_name)) + (isKh() ? ' จาก' + esc(uLabel(myUnit())) : '');
+  const bar = (l) => { const tot = l.length; return `<span class="hx-mini">${PLAN_GROUPS.map((g) => { const k = l.filter((p) => p.pg === g).length; return k ? `<i style="flex:${k};background:${esc(gColor(g))}" data-tip="${esc(g + '|' + k + ' แผน (' + pctOf(k, tot) + '%)')}"></i>` : ''; }).join('')}</span>`; };
+
+  main.innerHTML = `
+  <section class="hx-hero">
+    <div class="hx-copy">
+      <span class="muted small row wrap" style="gap:4px 10px"><span>${hello} · วัน${TH_DOW[new Date().getDay()]}ที่ ${thDate(new Date())}</span><span class="season">${icon('snow', 13)}สุขสันต์วันคริสต์มาสและเทศกาลปีใหม่</span></span>
+      <label class="hx-eye">แผนงานปีงบประมาณ <select id="hx-year" aria-label="ปีงบประมาณ">${years.length ? years.map((y) => `<option value="${y}" ${y === ui.year ? 'selected' : ''}>${y}${y === fy ? ' (ปัจจุบัน)' : ''}</option>`).join('') : `<option>${fy}</option>`}</select></label>
+      <h1 class="hx-title">ส่งกรมแล้ว <span class="hx-big">${RG[1].p}%</span></h1>
+      <p class="hx-lead">${RG[1].v} จาก ${n} แผน · งบประมาณรวม ${mil(sum(yearPlans))} ล้านบาท${ui.year < fy ? ' · ปีงบนี้ปิดแล้ว' : ''}</p>
+      <div class="row wrap" style="gap:8px"><a class="btn pri" href="#/dash">${icon('chart', 16)}เปิด Dashboard</a>${isGuest() ? '' : `<a class="btn" href="#/plans">${icon('list', 16)}ทะเบียนแผน</a>`}</div>
+    </div>
+    <div class="hx-ringbox">${rings(RG)}
+      <ul class="hx-legend">${RG.map((r) => `<li><i style="background:${esc(r.color)}"></i><span class="grow">${r.l}</span><b>${r.p}%</b><span class="faint">${r.v}/${n}</span></li>`).join('')}</ul>
+    </div>
+  </section>
+  ${!years.length ? `<div class="empty">ยังไม่มีแผนในทะเบียน — เริ่มจากหน้าทะเบียนแผน (ลงทะเบียน หรือ นำเข้าจาก Excel)</div>` : `
+  <section class="card hx-band">
+    <div class="row wrap"><h2 class="grow">แผนอยู่ขั้นไหนแล้ว</h2><span class="faint small">นับตามสถานะล่าสุดของแต่ละแผน</span></div>
+    <div class="hx-stack">${groups.filter((g) => g.n).map((g, i) => `<i style="flex:${g.n};background:${esc(g.color)};animation-delay:${i * 90}ms" data-tip="${esc(g.g + '|' + g.n + ' แผน • ' + mil(g.b) + ' ลบ.')}"></i>`).join('')}</div>
+    <div class="hx-steps">${groups.map((g) => `<div><span class="row" style="gap:6px"><i style="background:${esc(g.color)}"></i><span class="muted small">${esc(g.g)}</span></span><b>${g.n}</b><span class="faint">${mil(g.b)} ลบ. · ${pctOf(g.n, n)}%</span></div>`).join('')}</div>
+    ${PS.length && procCounts.some((x) => x.n) ? `<div class="row wrap small hx-proc"><span class="muted">ขั้นจัดซื้อจัดจ้าง</span>${procCounts.map((x) => `<span class="chip" style="cursor:default"><i style="width:8px;height:8px;border-radius:50%;background:${esc(x.s.color)}"></i>${esc(x.s.name)} <b>${x.n}</b></span>`).join('')}</div>` : ''}
+  </section>
+  <section class="col" style="gap:10px">
+    <div class="row wrap"><h2 class="grow">ความก้าวหน้ารายหน่วยงาน</h2><span class="faint small">ตัวเลขใหญ่ = % ส่งกรมแล้ว • แตะเพื่อดูใน Dashboard</span></div>
+    <div class="hx-units">${us.map((u) => { const l = yearPlans.filter((p) => p.unit === u.name), tu = tally(l, colsFor('plan')), lt = l.filter((p) => p.late).length, fx = l.filter((p) => p.st && truthy(p.st.need_reason)).length;
+      return `<button class="card hx-unit" data-unit="${esc(u.name)}"><span class="muted small">${esc(uLabel(u.name))}</span><b class="hx-pct">${pctOf(tu.dept, tu.n)}<small>%</small></b>${bar(l)}<span class="faint">${tu.n} แผน · ${mil(sum(l))} ลบ.</span>${lt || fx ? `<span class="row wrap" style="gap:4px">${lt ? `<span class="tag red">เลยกำหนด ${lt}</span>` : ''}${fx ? `<span class="tag gold">แก้ไข ${fx}</span>` : ''}</span>` : ''}</button>`; }).join('')}</div>
+  </section>
+  <div class="hx-two">
+    <section class="card col" style="gap:10px"><div class="row"><h2 class="grow">งบประมาณแยกสำนัก</h2><span class="faint small">ล้านบาท</span></div>
+      ${offs.map((x, i) => `<div class="hx-obar" data-tip="${esc(x.o + '|' + mil(x.b) + ' ลบ. • ' + x.n + ' แผน')}"><span class="small">${esc(x.o)}</span><span class="hx-track"><i style="width:${Math.max(1.5, (x.b / maxB) * 100).toFixed(1)}%;animation-delay:${i * 60}ms"></i></span><b class="small num">${mil(x.b)}</b></div>`).join('') || '<span class="faint">ยังไม่มีข้อมูล</span>'}
+    </section>
+    <section class="card col" style="gap:8px"><h2>ต้องติดตาม</h2>
+      <div class="hx-watch">
+        <a href="${isGuest() ? '#/dash' : '#/plans'}" data-tip="${esc('เลยกำหนดรอบส่ง|' + (uniqUnits(lateL) || 'ไม่มี'))}"><b style="color:var(--red)">${lateL.length}</b><span class="small muted">เลยกำหนดรอบส่ง</span></a>
+        <a href="${isGuest() ? '#/dash' : '#/plans'}"><b style="color:#B25E00">${fixL.length}</b><span class="small muted">ถูกส่งกลับแก้ไข</span></a>
+        <a href="${isGuest() ? '#/dash' : '#/plans'}"><b>${groups[0].n}</b><span class="small muted">ยังไม่ส่ง</span></a>
+      </div>
+      ${fixL.length && !isGuest() ? fixL.slice(0, 4).map((p) => `<a class="hx-fix" href="#/plan/${esc(p.plan_id)}"><span class="grow ell"><b class="small">${esc(p.work_name || p.id_code || p.plan_id)}</b><br><span class="faint">${esc(uLabel(p.unit))} · ${esc(p.office)}</span></span><span class="tag gold">รอบ ${p.rounds}</span></a>`).join('') : `<span class="faint small">${fixL.length ? '' : 'ไม่มีแผนที่ถูกส่งกลับแก้ไขในตอนนี้'}</span>`}
+    </section>
+  </div>`}
+  ${isGuest() ? '' : '<div class="hx-personal" id="h-side"></div>'}`;
+
+  if ($('#h-side')) personal($('#h-side'), yearPlans);
+  $('#hx-year').onchange = (e) => { ui.year = Number(e.target.value); view(main, arg, app); };
+  on(main, '[data-unit]', 'click', (e, b) => { ui.unit = b.dataset.unit; ui.office = 'all'; location.hash = '#/dash'; });
 }
 
 function kpi(l, v, s, bg, ink) { return `<a class="kpi" href="${isGuest() ? '#/home' : '#/plans'}" style="background:${bg};color:${ink}"><span class="l">${esc(l)}</span><span class="v">${esc(v)}</span><span class="s">${esc(s)}</span></a>`; }
