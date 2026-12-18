@@ -784,7 +784,7 @@ h1 .h-sub { font-weight: 400; color: var(--muted); margin-left: 4px; }
 .hx-dleg b { font-family: var(--head); font-size: 16px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .hx-dleg .faint { min-width: 36px; text-align: right; }
 .hx-cbars { display: flex; flex-direction: column; gap: 6px; }
-.hx-cbar { display: grid; grid-template-columns: 130px minmax(0, 1fr) 92px; align-items: center; gap: 10px; padding: 5px 6px; border: 0; border-radius: 8px; background: none; font: inherit; color: var(--ink); text-align: left; cursor: pointer; opacity: .6; }
+.hx-cbar { display: grid; grid-template-columns: 150px minmax(0, 1fr) 92px; align-items: center; gap: 10px; padding: 5px 6px; border: 0; border-radius: 8px; background: none; font: inherit; color: var(--ink); text-align: left; cursor: pointer; opacity: .6; }
 .hx-cbar.on { opacity: 1; background: var(--soft); } .hx-cbar:hover { opacity: 1; }
 .hx-cbar b { font-family: var(--head); font-size: 16px; font-weight: 600; text-align: right; }
 .hx-cbar b small { font-size: 12px; font-weight: 500; color: var(--muted); }
