@@ -1,6 +1,6 @@
 // ===== รายงานสถานะแผน: ตาราง (หน้าเว็บ) + วาดเป็นภาพ PNG (canvas) เพื่อส่งรายงานทาง LINE/มือถือ =====
 // สถานะ 2 กลุ่ม: สถานะแผน (ยังไม่ส่ง → แขวงส่ง → ส่งกรม → เห็นชอบ) • สถานะจัดซื้อจัดจ้าง (เห็นชอบ → ร่าง TOR → … → ลงนามสัญญา)
-import { units, offices, statuses, setting, regionShort, PLAN_GROUPS, planStatuses, procStatuses, approvedStatus } from './store.js';
+import { units, offices, statuses, setting, regionShort, PLAN_GROUPS, planStatuses, procStatuses, approvedStatus, doneName, nowName, pctInt, pctParts, pctTxt } from './store.js';
 import { esc, mil, money, thDate, truthy } from './util.js';
 import { modal, modalHead, toast, icon } from './ui.js';
 
@@ -15,8 +15,8 @@ export function colsFor(mode = 'plan') {
   const sent = { k: 'sent', l: 'ส่งแผนแล้ว', s: 'ส่ง', f: (p) => gi(p) >= 1, prog: 1 };
   const fix = { k: 'fix', l: 'ระหว่างแก้ไข', s: 'แก้ไข', f: (p) => truthy(p.st.need_reason) };
   const dept = { k: 'dept', l: 'ส่งกรมแล้ว', s: 'ส่งกรม', f: (p) => gi(p) >= 2, prog: 1 };
-  const ok = { k: 'ok', l: 'กรมเห็นชอบ', s: 'เห็นชอบ', f: (p) => gi(p) >= 3, prog: 1 };
-  const proc = procStatuses().map((s, i) => ({ k: 'p_' + s.status_code, l: s.name, s: shortName(s.name), color: s.color, f: (p) => procIdx(p) >= i, prog: 1 }));
+  const ok = { k: 'ok', l: 'กรมเห็นชอบแล้ว', s: 'เห็นชอบ', f: (p) => gi(p) >= 3, prog: 1 };
+  const proc = procStatuses().map((s, i) => ({ k: 'p_' + s.status_code, l: doneName(s.name), s: shortName(s.name), color: s.color, f: (p) => procIdx(p) >= i, prog: 1 }));
   if (mode === 'proc') return [n, ok].concat(proc);
   if (mode === 'both') return [n, sent, dept, ok].concat(proc);
   return [n, sent, fix, dept, ok];
@@ -24,18 +24,18 @@ export function colsFor(mode = 'plan') {
 export const progOptions = (mode) => colsFor(mode).filter((c) => c.prog);
 export function defaultProg(mode) { const o = progOptions(mode); return mode === 'plan' ? 'dept' : (o[o.length - 1] || { k: 'ok' }).k; }
 const progLabel = (mode, prog) => (colsFor(mode).find((c) => c.k === prog) || { l: prog }).l;
-const progShort = (mode, prog) => { const c = colsFor(mode).find((x) => x.k === prog) || { l: prog, s: prog }; return '% ' + (c.l.length <= 12 ? c.l : c.s); };
+const progShort = (mode, prog) => { const c = colsFor(mode).find((x) => x.k === prog) || { l: prog, s: prog }; const l = c.l.length <= 12 ? c.l : c.l.replace(/\s?แล้ว$/, ''); return '% ' + (l.length <= 12 ? l : c.s); };
 /** ตัวเลือกที่ส่งเข้ามา (mode/prog) → ค่าที่ใช้ได้จริง */
 function opt(o = {}) { const mode = MODES[o.mode] ? o.mode : 'plan'; const prog = progOptions(mode).some((c) => c.k === o.prog) ? o.prog : defaultProg(mode); return { mode, prog, cols: colsFor(mode) }; }
 export const ORG = () => regionShort();   // ชื่อเขตบนหัวภาพ/รายงาน (เขตที่กำลังดู)
 /** ชื่อหน่วยงานแบบสั้น: "แขวงทางหลวงน่านที่ 1" → "น่านที่ 1" */
 export const uLabel = (n) => String(n || '').replace(/^แขวงทางหลวง(ชนบท)?\s*/, '') || String(n || '');
 
-/** สถานะสำหรับกราฟตามแบบที่เลือก: แผน = จัดซื้อทั้งหมดนับเป็น "กรมเห็นชอบ" • จัดซื้อ = ก่อนเห็นชอบรวมเป็น "ยังไม่ถึงขั้นจัดซื้อ" */
+/** สถานะสำหรับกราฟตามแบบที่เลือก (ชื่อแบบ "ตอนนี้อยู่ขั้นไหน" เพราะแต่ละแผนนับครั้งเดียว): แผน = จัดซื้อทั้งหมดนับเป็น "กรมเห็นชอบ" • จัดซื้อ = ก่อนเห็นชอบรวมเป็น "ยังไม่ถึงขั้นจัดซื้อ" */
 export function seriesFor(mode = 'both') {
-  if (mode === 'plan') return planStatuses().map((s) => ({ code: s.status_code, name: s.name, color: s.color }));
-  if (mode === 'proc') { const a = approvedStatus(); return [{ code: '__pre', name: 'ยังไม่ถึงขั้นจัดซื้อ', color: '#E5E5EA' }, { code: a.status_code, name: 'รอเริ่มจัดซื้อ (เห็นชอบแล้ว)', color: a.color }].concat(procStatuses().map((s) => ({ code: s.status_code, name: s.name, color: s.color }))); }
-  return statuses().map((s) => ({ code: s.status_code, name: s.name, color: s.color }));
+  if (mode === 'plan') return planStatuses().map((s) => ({ code: s.status_code, name: s.dash_group === 'กรมเห็นชอบ' ? doneName(s.name) : nowName(s), color: s.color }));
+  if (mode === 'proc') { const a = approvedStatus(); return [{ code: '__pre', name: 'ยังไม่ถึงขั้นจัดซื้อ', color: '#E5E5EA' }, { code: a.status_code, name: 'รอเริ่มจัดซื้อ', color: a.color }].concat(procStatuses().map((s) => ({ code: s.status_code, name: nowName(s), color: s.color }))); }
+  return statuses().map((s) => ({ code: s.status_code, name: nowName(s), color: s.color }));
 }
 export function codeFor(p, mode = 'both') {
   if (mode === 'plan') return p.proc ? approvedStatus().status_code : p.status;
@@ -44,13 +44,18 @@ export function codeFor(p, mode = 'both') {
 }
 
 /** ความก้าวหน้าของรายการแผน ตามแบบ/ตัววัดที่เลือก → { n, v (จำนวนที่ถึงขั้นแล้ว), label } */
-export function progOf(list, o) { o = opt(o); const c = o.cols.find((x) => x.k === o.prog); return { n: list.length, v: c ? list.filter(c.f).length : 0, label: c ? c.l : '' }; }
+export function progOf(list, o) { o = opt(o); const c = o.cols.find((x) => x.k === o.prog); const r = tally(list, o.cols); return { n: base(r, o.prog), v: c ? r[c.k] : 0, label: c ? c.l : '' }; }
 export function tally(list, cols = colsFor('plan')) {
   const r = { budget: list.reduce((a, p) => a + p.budget, 0), late: list.filter((p) => p.late).length, fixN: list.filter((p) => truthy(p.st.need_reason)).length };
   cols.forEach((c) => (r[c.k] = list.filter(c.f).length));
   return r;
 }
-const pct = (r, prog) => (r.n ? ((r[prog] || 0) / r.n) * 100 : 0);
+/** ตัวหารของ %: ขั้นจัดซื้อจัดจ้าง = เทียบกับแผนที่กรมเห็นชอบแล้ว (เหมือนหน้าแรก) • ขั้นของแผน = เทียบกับทุกแผน */
+const isP = (k) => String(k).indexOf('p_') === 0;
+const base = (r, k) => (isP(k) ? r.ok || 0 : r.n);
+const baseTxt = (k) => (isP(k) ? 'แผนที่กรมเห็นชอบแล้ว' : 'แผน');
+const pct = (r, k) => (base(r, k) ? ((r[k] || 0) / base(r, k)) * 100 : 0);
+const pTxt = (r, k) => (base(r, k) ? pctInt(r[k] || 0, base(r, k)) + '%' : '-');
 const unitsOf = (set) => units().filter((u) => set.some((p) => p.unit === u.name) || u.kind !== 'เขต');
 /** บล็อกต่อสำนัก + บล็อกรวม (เหมือนรายงานตัวอย่างของเขตอื่น) */
 export function officeBlocks(set, cols) {
@@ -76,9 +81,9 @@ function tableHTML(b, o) {
   const cls = (c) => (c.color ? ` style="box-shadow:inset 0 -3px 0 ${esc(c.color)}"` : '');
   return `<div class="rep-blk"><div class="rep-ttl">${esc(b.title)}${o.mode !== 'plan' ? `<span class="rep-mode">${esc(MODES[o.mode])}</span>` : ''}</div>
     <div class="scroll-x"><table class="tbl rep-tbl ${o.mode}"><thead><tr><th>${hd('หน่วยงาน', '')}</th>${o.cols.map((c) => `<th class="r"${cls(c)}>${hd(c.l, c.s)}</th>`).join('')}<th class="r bud">งบ (ลบ.)</th><th class="r">${hd(progShort(o.mode, o.prog), '%')}</th></tr></thead><tbody>
-    ${b.rows.map((r) => `<tr data-cat="${esc(r.key)}"><td><b>${esc(r.label)}</b></td>${o.cols.map((c) => `<td class="r">${nz(r[c.k])}</td>`).join('')}<td class="r bud">${r.budget ? mil(r.budget) : '-'}</td><td class="r">${r.n ? Math.round(pct(r, o.prog)) + '%' : '-'}</td></tr>`).join('')}
-    <tr class="rep-tot"><td><b>รวม</b></td>${o.cols.map((c) => `<td class="r"><b>${nz(b.total[c.k])}</b></td>`).join('')}<td class="r bud"><b>${mil(b.total.budget)}</b></td><td class="r"><b>${Math.round(p)}%</b></td></tr></tbody></table></div>
-    <div class="rep-prog"><span class="small">ความก้าวหน้า (${esc(pl)}) ${b.total[o.prog] || 0} จาก ${b.total.n} แผน</span><b class="small">${p.toFixed(2)}%</b><div class="track"><span style="width:${p}%"></span></div></div></div>`;
+    ${b.rows.map((r) => `<tr data-cat="${esc(r.key)}"><td><b>${esc(r.label)}</b></td>${o.cols.map((c) => `<td class="r">${nz(r[c.k])}</td>`).join('')}<td class="r bud">${r.budget ? mil(r.budget) : '-'}</td><td class="r">${pTxt(r, o.prog)}</td></tr>`).join('')}
+    <tr class="rep-tot"><td><b>รวม</b></td>${o.cols.map((c) => `<td class="r"><b>${nz(b.total[c.k])}</b></td>`).join('')}<td class="r bud"><b>${mil(b.total.budget)}</b></td><td class="r"><b>${pTxt(b.total, o.prog)}</b></td></tr></tbody></table></div>
+    <div class="rep-prog"><span class="small">ความก้าวหน้า (${esc(pl)}) ${b.total[o.prog] || 0} จาก ${base(b.total, o.prog)} ${baseTxt(o.prog)}</span><b class="small">${p.toFixed(2)}%</b><div class="track"><span style="width:${p}%"></span></div></div></div>`;
 }
 export const officeHTML = (set, o) => { o = opt(o); return set.length ? officeBlocks(set, o.cols).map((b) => tableHTML(b, o)).join('') : EMPTY; };
 export const summaryHTML = (set, o) => { o = opt(o); return set.length ? tableHTML(summaryBlock(set, o.cols), o) : EMPTY; };
@@ -86,11 +91,11 @@ export function heatHTML(set, o) {
   o = opt(o);
   if (!set.length) return EMPTY;
   const us = unitsOf(set), os = offices().filter((x) => set.some((p) => p.office === x.short));
-  const cell = (l) => { const r = tally(l, o.cols), v = pct(r, o.prog); return `<td class="heat" style="background:${heatColor(v, r.n)};color:${heatInk(v, r.n)}" data-tip="${esc(r.n ? `${r[o.prog]}/${r.n} แผน • ${mil(r.budget)} ลบ.` : 'ไม่มีแผน')}">${r.n ? `<b>${Math.round(v)}%</b><span>${r[o.prog]}/${r.n}</span>` : '—'}</td>`; };
+  const cell = (l) => { const r = tally(l, o.cols), v = pct(r, o.prog), d = base(r, o.prog); return `<td class="heat" style="background:${heatColor(v, d)};color:${heatInk(v, d)}" data-tip="${esc(d ? `${r[o.prog]} จาก ${d} ${baseTxt(o.prog)} • ${mil(r.budget)} ลบ.` : r.n ? 'ยังไม่มีแผนที่กรมเห็นชอบ' : 'ไม่มีแผน')}">${d ? `<b>${pTxt(r, o.prog)}</b><span>${r[o.prog]}/${d}</span>` : '—'}</td>`; };
   return `<div class="scroll-x"><table class="tbl heat-tbl"><thead><tr><th>หน่วยงาน</th>${os.map((x) => `<th>${esc(x.short)}</th>`).join('')}<th>รวม</th></tr></thead><tbody>
     ${us.map((u) => `<tr data-cat="${esc(u.name)}"><td><b>${esc(uLabel(u.name))}</b></td>${os.map((x) => cell(set.filter((p) => p.unit === u.name && p.office === x.short))).join('')}${cell(set.filter((p) => p.unit === u.name))}</tr>`).join('')}
     <tr class="rep-tot"><td><b>รวม</b></td>${os.map((x) => cell(set.filter((p) => p.office === x.short))).join('')}${cell(set)}</tr></tbody></table></div>
-    <div class="legend" style="margin-top:8px">${[[0, '0%'], [1, '1–24%'], [25, '25–49%'], [50, '50–74%'], [75, '75–99%'], [100, '100%']].map(([v, l]) => `<span><i style="background:${heatColor(v, 1)}"></i>${l}</span>`).join('')}<span class="faint">= ${esc(progLabel(o.mode, o.prog))} ÷ จำนวนแผน</span></div>`;
+    <div class="legend" style="margin-top:8px">${[[0, '0%'], [1, '1–24%'], [25, '25–49%'], [50, '50–74%'], [75, '75–99%'], [100, '100%']].map(([v, l]) => `<span><i style="background:${heatColor(v, 1)}"></i>${l}</span>`).join('')}<span class="faint">= ${esc(progLabel(o.mode, o.prog))} ÷ ${isP(o.prog) ? 'แผนที่กรมเห็นชอบแล้ว' : 'จำนวนแผน'}</span></div>`;
 }
 /** แผนค้าง: สถานะแผน = ยังไม่ส่ง/กำลังแก้ไข • จัดซื้อจัดจ้าง = เห็นชอบแล้วแต่ยังไม่ถึงขั้นสุดท้าย */
 export function pendingHTML(set, o) {
@@ -129,7 +134,7 @@ function header(ctx, meta, title) {
   return 112;
 }
 function kpis(ctx, y, t, o) {
-  const items = o.cols.map((c) => [c.l, t[c.k], c.k === 'n' ? mil(t.budget) + ' ลบ.' : c.k === 'fix' ? 'แผน' : Math.round(pct(t, c.k)) + '%']);
+  const items = o.cols.map((c) => [c.l, t[c.k], c.k === 'n' ? mil(t.budget) + ' ลบ.' : c.k === 'fix' ? 'แผน' : pTxt(t, c.k)]);
   const per = items.length > 5 ? Math.ceil(items.length / 2) : items.length, gap = 12, w = (W - PAD * 2 - gap * (per - 1)) / per;
   items.forEach(([l, v, s], i) => {
     const x = PAD + (i % per) * (w + gap), yy = y + Math.floor(i / per) * (96 + gap);
@@ -182,11 +187,11 @@ function tableBlock(ctx, y, b, o) {
     if (c.color) { ctx.fillStyle = c.color; ctx.fillRect(hx + 4, y + hh - 4, c.w - 8, 4); }
     hx += c.w; });
   y += hh;
-  const cellsOf = (r, label) => [label].concat(o.cols.map((c) => (r[c.k] ? Number(r[c.k]).toLocaleString() : '-')), bud ? [r.budget ? mil(r.budget) : '-'] : [], [r.n ? Math.round(pct(r, prog)) + '%' : '-']);
+  const cellsOf = (r, label) => [label].concat(o.cols.map((c) => (r[c.k] ? Number(r[c.k]).toLocaleString() : '-')), bud ? [r.budget ? mil(r.budget) : '-'] : [], [pTxt(r, prog)]);
   b.rows.forEach((r, i) => row(cellsOf(r, r.label), i % 2 ? C.soft : C.card));
   row(cellsOf(b.total, 'รวม'), C.total, true);
   const pl = progLabel(o.mode, prog);
-  return progBar(ctx, y + 8, `ความก้าวหน้า (${pl})`, pct(b.total, prog), `${pl} ${b.total[prog] || 0} จาก ${b.total.n} แผน • งบประมาณ ${money(b.total.budget)} บาท`) + 14;
+  return progBar(ctx, y + 8, `ความก้าวหน้า (${pl})`, pct(b.total, prog), `${pl} ${b.total[prog] || 0} จาก ${base(b.total, prog)} ${baseTxt(prog)} • งบประมาณ ${money(b.total.budget)} บาท`) + 14;
 }
 function footer(ctx, y) {
   text(ctx, 'ข้อมูลจากทะเบียนแผน Planable2 • ' + new Date().toLocaleString('th-TH', { dateStyle: 'medium', timeStyle: 'short' }), W / 2, y + 16, { size: 13, color: C.faint, align: 'center' });
@@ -228,35 +233,35 @@ const KINDS = {
     let y = header(ctx, m, m.mode === 'proc' ? 'สัดส่วนสถานะจัดซื้อจัดจ้าง' : 'สัดส่วนสถานะแผน');
     const ST = seriesFor(m.mode), money_ = m.measure === 'budget';
     const vals = ST.map((s) => { const x = set.filter((p) => codeFor(p, m.mode) === s.code); return { s, n: x.length, v: money_ ? x.reduce((a, p) => a + p.budget, 0) / 1e6 : x.length }; }).filter((x) => x.n);
-    const sum = vals.reduce((a, x) => a + x.v, 0) || 1, cx = PAD + 190, cy = y + 200, R = 170;
+    const sum = vals.reduce((a, x) => a + x.v, 0) || 1, ps = pctParts(vals.map((x) => x.v)), cx = PAD + 190, cy = y + 200, R = 170;
     let a0 = -Math.PI / 2;
     vals.forEach((x) => { const a1 = a0 + (x.v / sum) * Math.PI * 2; ctx.beginPath(); ctx.moveTo(cx, cy); ctx.arc(cx, cy, R, a0, a1); ctx.closePath(); ctx.fillStyle = x.s.color; ctx.fill(); a0 = a1; });
     ctx.beginPath(); ctx.arc(cx, cy, R * 0.58, 0, Math.PI * 2); ctx.fillStyle = C.card; ctx.fill();
     text(ctx, money_ ? sum.toFixed(1) : String(set.length), cx, cy - 10, { size: 40, w: 500, head: true, align: 'center' });
     text(ctx, money_ ? 'ล้านบาท' : 'แผน', cx, cy + 28, { size: 16, color: C.muted, align: 'center' });
     let ly = y + Math.max(20, 200 - vals.length * 23); const lx = PAD + 420;
-    vals.forEach((x) => {
+    vals.forEach((x, i) => {
       rrect(ctx, lx, ly, 18, 18, 4, x.s.color);
       text(ctx, x.s.name, lx + 30, ly + 9, { size: 18, max: 300 });
-      text(ctx, (money_ ? x.v.toFixed(1) + ' ลบ.' : x.n + ' แผน') + '  ' + Math.round((x.v / sum) * 100) + '%', W - PAD, ly + 9, { size: 18, w: 600, align: 'right' });
+      text(ctx, (money_ ? x.v.toFixed(1) + ' ลบ.' : x.n + ' แผน') + '  ' + pctTxt(ps[i], x.v), W - PAD, ly + 9, { size: 18, w: 600, align: 'right' });
       ly += 46;
     });
     y = Math.max(cy + R, ly) + 24;
-    const t = tally(set, m.cols); y = progBar(ctx, y, `ความก้าวหน้า (${progLabel(m.mode, m.prog)})`, pct(t, m.prog), `${t[m.prog] || 0} จาก ${set.length} แผน`);
+    const t = tally(set, m.cols); y = progBar(ctx, y, `ความก้าวหน้า (${progLabel(m.mode, m.prog)})`, pct(t, m.prog), `${t[m.prog] || 0} จาก ${base(t, m.prog)} ${baseTxt(m.prog)}`);
     return footer(ctx, y);
   } },
   heat: { l: 'ตารางสี (Heatmap)', d: 'หน่วยงาน × สำนัก เห็นจุดที่ช้า', draw(ctx, set, m) {
     let y = header(ctx, m, 'ความก้าวหน้าแยกหน่วยงาน × สำนัก');
     const us = unitsOf(set), os = offices().filter((o) => set.some((p) => p.office === o.short));
     const LW = 180, cw = (W - PAD * 2 - LW) / (os.length + 1), h = 54;
-    text(ctx, `ค่าในช่อง = ${progLabel(m.mode, m.prog)} ÷ จำนวนแผน`, PAD, y + 8, { size: 14, color: C.muted }); y += 24;
+    text(ctx, `ค่าในช่อง = ${progLabel(m.mode, m.prog)} ÷ ${isP(m.prog) ? 'แผนที่กรมเห็นชอบแล้ว' : 'จำนวนแผน'}`, PAD, y + 8, { size: 14, color: C.muted }); y += 24;
     os.concat([{ short: 'รวม' }]).forEach((o, i) => {
       font(ctx, 15, 600); const x = PAD + LW + cw * i + cw / 2;
       if (ctx.measureText(o.short).width <= cw - 8 || !o.short.includes(' ')) text(ctx, o.short, x, y + 20, { size: 15, w: 600, align: 'center', max: cw - 8 });
       else { const k = o.short.indexOf(' '); text(ctx, o.short.slice(0, k), x, y + 10, { size: 14, w: 600, align: 'center', max: cw - 8 }); text(ctx, o.short.slice(k + 1), x, y + 29, { size: 13, align: 'center', max: cw - 8 }); }
     });
     y += 42;
-    const cell = (x, l) => { const r = tally(l, m.cols), v = pct(r, m.prog); rrect(ctx, x + 3, y + 3, cw - 6, h - 6, 10, heatColor(v, r.n)); if (r.n) { text(ctx, Math.round(v) + '%', x + cw / 2, y + 20, { size: 17, w: 600, align: 'center', color: heatInk(v, r.n) }); text(ctx, `${r[m.prog]}/${r.n}`, x + cw / 2, y + 39, { size: 13, align: 'center', color: heatInk(v, r.n) }); } else text(ctx, '—', x + cw / 2, y + h / 2, { size: 15, align: 'center', color: C.faint }); };
+    const cell = (x, l) => { const r = tally(l, m.cols), v = pct(r, m.prog), d = base(r, m.prog); rrect(ctx, x + 3, y + 3, cw - 6, h - 6, 10, heatColor(v, d)); if (d) { text(ctx, pTxt(r, m.prog), x + cw / 2, y + 20, { size: 17, w: 600, align: 'center', color: heatInk(v, d) }); text(ctx, `${r[m.prog]}/${d}`, x + cw / 2, y + 39, { size: 13, align: 'center', color: heatInk(v, d) }); } else text(ctx, '—', x + cw / 2, y + h / 2, { size: 15, align: 'center', color: C.faint }); };
     us.concat([{ name: '__all' }]).forEach((u) => {
       const all = u.name === '__all', l = all ? set : set.filter((p) => p.unit === u.name);
       text(ctx, all ? 'รวม' : uLabel(u.name), PAD, y + h / 2, { size: 16, w: 600, max: LW - 10 });
@@ -270,7 +275,7 @@ const KINDS = {
   brief: { l: 'สรุปย่อ (การ์ดเดียว)', d: 'ตัวเลขสำคัญ + % ต่อหน่วยงาน อ่านง่ายบนมือถือ', draw(ctx, set, m) {
     let y = header(ctx, m, m.mode === 'proc' ? 'สรุปสถานะจัดซื้อจัดจ้าง' : 'สรุปสถานะแผน'); const t = tally(set, m.cols);
     y = kpis(ctx, y, t, m);
-    y = progBar(ctx, y, `ความก้าวหน้าทั้งเขต (${progLabel(m.mode, m.prog)})`, pct(t, m.prog), `${t[m.prog] || 0} จาก ${t.n} แผน • งบประมาณ ${money(t.budget)} บาท`) + 8;
+    y = progBar(ctx, y, `ความก้าวหน้าทั้งเขต (${progLabel(m.mode, m.prog)})`, pct(t, m.prog), `${t[m.prog] || 0} จาก ${base(t, m.prog)} ${baseTxt(m.prog)} • งบประมาณ ${money(t.budget)} บาท`) + 8;
     const rows = summaryBlock(set, m.cols).rows.filter((r) => r.n), cw = (W - PAD * 2 - 24) / 3, h = 112;
     rows.forEach((r, i) => {
       const x = PAD + (i % 3) * (cw + 12), yy = y + Math.floor(i / 3) * (h + 12), v = pct(r, m.prog);
@@ -278,9 +283,9 @@ const KINDS = {
       const cx = x + 52, cy = yy + h / 2;
       ctx.lineWidth = 10; ctx.strokeStyle = '#E8E8ED'; ctx.beginPath(); ctx.arc(cx, cy, 34, 0, Math.PI * 2); ctx.stroke();
       ctx.strokeStyle = C.bar; ctx.beginPath(); ctx.arc(cx, cy, 34, -Math.PI / 2, -Math.PI / 2 + (v / 100) * Math.PI * 2); ctx.stroke();
-      text(ctx, Math.round(v) + '%', cx, cy, { size: 16, w: 600, align: 'center' });
+      text(ctx, pTxt(r, m.prog), cx, cy, { size: 16, w: 600, align: 'center' });
       text(ctx, r.label, x + 100, yy + 34, { size: 17, w: 600, max: cw - 110 });
-      text(ctx, `${r[m.prog]}/${r.n} แผน`, x + 100, yy + 60, { size: 14, color: C.muted });
+      text(ctx, `${r[m.prog]}/${base(r, m.prog)} ${isP(m.prog) ? 'ที่เห็นชอบ' : 'แผน'}`, x + 100, yy + 60, { size: 14, color: C.muted });
       text(ctx, (r.fixN && m.mode !== 'proc' ? `แก้ไข ${r.fixN} • ` : '') + (r.late && m.mode !== 'proc' ? `เลยกำหนด ${r.late}` : `${mil(r.budget)} ลบ.`), x + 100, yy + 84, { size: 13, color: r.late && m.mode !== 'proc' ? '#C9291E' : C.faint, max: cw - 110 });
     });
     y += Math.ceil(rows.length / 3) * (h + 12) + 4;

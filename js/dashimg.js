@@ -53,26 +53,26 @@ function setCard(ctx, s, x, y, w) {
   text(ctx, s.sub, x, y + 38, { size: 14, color: C.muted, max: w }); y += 60;
   const big = N.cur.p + '%', bw = wOf(ctx, big, 62, 600);
   text(ctx, big, x, y + 34, { size: 62, w: 600, color: grad(ctx, x, bw, GRAD[s.kind]) });
-  text(ctx, (s.kind === 'proc' ? 'ผ่านขั้น ' : '') + N.cur.l, x + bw + 16, y + 22, { size: 19, w: 500, max: w - bw - 16 });
+  text(ctx, N.cur.l, x + bw + 16, y + 22, { size: 19, w: 500, max: w - bw - 16 });
   text(ctx, `${N.fmtV(N.cur.v)} จาก ${N.fmtV(N.tot)} ${u}`, x + bw + 16, y + 48, { size: 15, color: C.muted, max: w - bw - 16 }); y += 84;
   if (!s.n) { text(ctx, 'ยังไม่มีแผนในชุดนี้', x + w / 2, y + 60, { size: 16, color: C.faint, align: 'center' }); return y + 120; }
   if (s.units) return small(ctx, s, x, y, w);
   if (s.t === 'bar') {
     N.cum.forEach((c) => faded(ctx, c.k === N.cur.k, () => {
-      dot(ctx, x + 6, y + 17, 6, c.color); text(ctx, c.l, x + 20, y + 17, { size: 16, max: 150 });
-      track(ctx, x + 180, y + 9, w - 180 - 120, 16, N.tot ? c.v / N.tot : 0, c.color);
+      dot(ctx, x + 6, y + 17, 6, c.color); text(ctx, c.l, x + 20, y + 17, { size: 16, max: 165 });
+      track(ctx, x + 195, y + 9, w - 195 - 120, 16, N.tot ? c.v / N.tot : 0, c.color);
       const t = ` · ${c.p}%`, tw = wOf(ctx, t, 14); text(ctx, t, x + w, y + 17, { size: 14, align: 'right', color: C.muted }); text(ctx, N.fmtV(c.v), x + w - tw, y + 17, { size: 18, w: 600, align: 'right' }); y += 42;
     }, 0.65));
-    return para(ctx, 'แถบ = แผนที่ผ่านถึงขั้นนั้นแล้ว (นับรวมที่ไปขั้นถัดไป)', x, y + 6, w, { size: 13, color: C.faint }, 20);
+    return para(ctx, 'แต่ละแถบนับรวมแผนที่ไปขั้นถัดไปแล้วด้วย', x, y + 6, w, { size: 13, color: C.faint }, 20);
   }
   const D = Math.min(250, w * 0.42), ring = s.t === 'ring', list = ring ? N.cum : N.segs, rh = Math.min(40, Math.max(30, D / list.length)), H = Math.max(D, list.length * rh);
   if (ring) ringsC(ctx, x + D / 2, y + H / 2, D, N); else donut(ctx, x + D / 2, y + H / 2, D * 1.1, N, N.fmtV(N.tot), u);
   const lx = x + D + 28; let ly = y + (H - list.length * rh) / 2 + rh / 2;
   list.forEach((c) => { faded(ctx, ring ? c.k === N.cur.k : c.on, () => {
     dot(ctx, lx + 6, ly, 6, c.color); text(ctx, ring ? c.l : c.name, lx + 20, ly, { size: 16, max: x + w - lx - 150 });
-    text(ctx, ring ? c.p + '%' : N.fmtV(c.v), x + w - 56, ly, { size: 19, w: 600, align: 'right' }); text(ctx, ring ? N.fmtV(c.v) : c.p + '%', x + w, ly, { size: 14, align: 'right', color: C.muted });
+    text(ctx, ring ? c.p + '%' : N.fmtV(c.v), x + w - 56, ly, { size: 19, w: 600, align: 'right' }); text(ctx, ring ? N.fmtV(c.v) : c.pt, x + w, ly, { size: 14, align: 'right', color: C.muted });
   }, 0.65); ly += rh; });
-  return para(ctx, ring ? 'วงแหวน = แผนที่ผ่านถึงขั้นนั้นแล้ว (สะสม)' : `โดนัท = สถานะล่าสุดของแต่ละแผน • สีเข้ม = นับรวมใน "${N.cur.l}"`, x, y + H + 14, w, { size: 13, color: C.faint }, 20);
+  return para(ctx, ring ? 'แต่ละวงนับรวมแผนที่ไปขั้นถัดไปแล้วด้วย' : N.how, x, y + H + 14, w, { size: 13, color: C.faint }, 20);
 }
 /** กราฟเล็กรายแขวง */
 function small(ctx, s, x0, y, w) {
@@ -105,7 +105,7 @@ function unitCard(ctx, d, x0, y, w) {
     text(ctx, u.label, x + 12, yy + 20, { size: 14, color: C.muted, max: m });
     const pw = wOf(ctx, u.p, 34, 600); text(ctx, u.p, x + 12, yy + 50, { size: 34, w: 600 }); text(ctx, '%', x + 14 + pw, yy + 54, { size: 18, color: C.muted });
     ctx.save(); ctx.beginPath(); ctx.roundRect ? ctx.roundRect(x + 12, yy + 74, m, 9, 4.5) : ctx.rect(x + 12, yy + 74, m, 9); ctx.clip(); let bx = x + 12; u.band.forEach((b) => { const bw = (b.v / u.n) * m; ctx.fillStyle = b.color; ctx.fillRect(bx, yy + 74, bw, 9); bx += bw; }); ctx.restore();
-    text(ctx, `${u.n} แผน · ${mil(u.budget)} ลบ.`, x + 12, yy + 100, { size: 13, color: C.muted, max: m });
+    text(ctx, `${u.v} จาก ${u.n} แผน · ${mil(u.budget)} ลบ.`, x + 12, yy + 100, { size: 13, color: C.muted, max: m });
     let ly = yy + 122;
     if (pr) { if (u.proc) { dot(ctx, x + 16, ly, 4, u.proc.color); text(ctx, `${u.proc.l} ${u.proc.v}/${u.proc.of}`, x + 26, ly, { size: 13, color: C.muted, max: m - 14 }); } ly += 22; }
     if (tg && (u.late || u.fix)) text(ctx, [u.late ? `เลยกำหนด ${u.late}` : '', u.fix ? `แก้ไข ${u.fix}` : ''].filter(Boolean).join(' • '), x + 12, ly, { size: 13, w: 600, color: u.late ? '#C9291E' : '#B25E00', max: m });

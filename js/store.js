@@ -49,6 +49,27 @@ export const procStatuses = () => statuses().filter(isProcStatus);
 /** สถานะ "กรมเห็นชอบ" = ขั้นแรกของจัดซื้อจัดจ้าง (แผนที่อยู่ในขั้นจัดซื้อแล้ว นับว่าเห็นชอบแผนแล้ว) */
 export const approvedStatus = () => statuses().find((s) => s.dash_group === 'กรมเห็นชอบ') || { status_code: 's5', name: 'กรมเห็นชอบ', color: '#30A14E', dash_group: 'กรมเห็นชอบ' };
 export const statusOf = (code) => statuses().find((s) => s.status_code === code) || { status_code: code, name: code, color: '#C7C7CC', dash_group: 'ยังไม่ส่ง' };
+/* ชื่อสถานะในกราฟ (owner 2026-12-18: "ส่งกรมแล้ว" เคยมี 2 ความหมาย) — คำเดียว ความหมายเดียวทุกที่
+ *  สะสม  = doneName: "ส่งกรมแล้ว" "ร่าง TOR แล้ว" → ทุกแผนที่ถึงขั้นนั้น รวมที่ไปขั้นถัดไปแล้ว
+ *  ตอนนี้ = nowName: "รอกรมเห็นชอบ" "อยู่ขั้นร่าง TOR" → เฉพาะแผนที่อยู่ขั้นนั้นตอนนี้ (บวกทุกชิ้น = ทั้งหมด) */
+export const doneName = (n) => (/แล้ว$/.test(n) ? n : n + (/[A-Za-z0-9]$/.test(n) ? ' ' : '') + 'แล้ว');
+export function nowName(s) {
+  const P = procStatuses();
+  if (isProcStatus(s)) return P.length && P[P.length - 1].status_code === s.status_code ? doneName(s.name) : 'อยู่ขั้น' + s.name;
+  if (truthy(s.need_reason)) return s.name;
+  if (s.dash_group === 'แขวงส่งแล้ว' && /ส่งแล้ว$/.test(s.name)) return 'เขตกำลังตรวจ';
+  if (s.dash_group === 'ส่งกรมแล้ว' && /ส่งกรม/.test(s.name)) return 'รอกรมเห็นชอบ';
+  if (s.dash_group === 'กรมเห็นชอบ') return P.length ? 'รอเริ่มจัดซื้อ' : doneName(s.name);
+  return s.name;
+}
+/** % จำนวนเต็ม: ยังไม่ครบไม่แสดง 100 • มีอยู่บ้างไม่แสดง 0 */
+export const pctInt = (v, n) => (!n || v <= 1e-9 ? 0 : v >= n - 1e-9 ? 100 : Math.min(99, Math.max(1, Math.round((v / n) * 100 + 1e-7))));
+/** % ของแต่ละชิ้น (เรียงตามขั้น) ให้รวมกันได้ 100 พอดี และตรงกับ % สะสมของขั้นนั้น */
+export function pctParts(vals) {
+  const tot = vals.reduce((a, b) => a + b, 0); let rest = tot;
+  return vals.map((v) => { const a = pctInt(rest, tot); rest -= v; return a - pctInt(rest, tot); });
+}
+export const pctTxt = (p, v) => (v > 0 && p < 1 ? '<1%' : p + '%');
 export const unitOf = (name) => cfg('Units').find((u) => u.name === name) || {};
 /** ลงทะเบียน/แก้ไขแผนของหน่วยงานนี้ได้ไหม: บทบาทมีสิทธิ์ edit_plan (ทุกหน่วยงาน) หรือเป็นผู้ตรวจของหน่วยงานนั้น — ตรงกับ planGate ในหลังบ้าน */
 export const canEditUnit = (name) => (isKh() ? false : can('edit_plan') || (!!S.user && !!name && unitOf(name).reviewer_id === S.user.user_id));
