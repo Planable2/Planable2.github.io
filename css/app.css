@@ -802,3 +802,34 @@ h1 .h-sub { font-weight: 400; color: var(--muted); margin-left: 4px; }
 
 /* big gradient numbers: background-clip:text cuts glyph parts outside the box (the % circles), so pad the box */
 .hx-big, .hx-big2 { padding: .06em .12em .08em .02em; margin: -.06em -.08em -.08em -.02em; }
+
+/* ตัวเลือกเขต (ผู้ดูแลระบบ หลายเขต 2026-12-18) */
+.rg-pick { height: 30px; max-width: 190px; border: 1px solid var(--bd, #E5E5EA); border-radius: 8px; background: #fff; color: var(--ink, #1D1D1F); font: inherit; font-size: 13px; padding: 0 8px; cursor: pointer; flex: none; }
+.rg-pick:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+@media (max-width: 1180px) { .topnav .rg-pick { max-width: 120px; } }
+@media (max-width: 860px) { .topnav .rg-pick { display: none; } .morelist + .rg-pick, label.card .rg-pick { max-width: 60%; height: 36px; } }
+
+/* กราฟย่อยรายแขวง: กดกราฟใหญ่ของแต่ละชุดในหน้าแรก (2026-12-18) */
+.hx-into { display: block; padding: 0; border: 0; background: none; border-radius: 50%; cursor: pointer; flex-shrink: 0; transition: transform .2s; }
+.hx-into:hover { transform: scale(1.03); }
+.hx-into svg { display: block; } .hx-into circle[data-tip] { cursor: pointer; }
+.hx-set-foot { gap: 8px 12px; } .hx-set-foot .grow { flex: 1 1 200px; }
+.hx-keys { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 13px; }
+.hx-keys > * { display: inline-flex; align-items: center; gap: 6px; padding: 2px 0; border: 0; background: none; font: inherit; color: var(--ink); white-space: nowrap; }
+.hx-keys button { cursor: pointer; } .hx-keys .off { opacity: .55; } .hx-keys button:hover { opacity: 1; }
+.hx-keys i { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; }
+.hx-smalls { display: grid; grid-template-columns: repeat(auto-fill, minmax(128px, 1fr)); gap: 8px; }
+.hx-set-chart:has(.hx-smalls) { justify-content: flex-start; }
+.hx-sm { display: flex; flex-direction: column; align-items: center; gap: 6px; min-width: 0; padding: 10px 8px; border: 1px solid var(--bd); border-radius: 12px; background: var(--card); font: inherit; color: var(--ink); cursor: pointer; animation: hx-pop .45s cubic-bezier(.2, .8, .2, 1) both; }
+.hx-sm:hover { background: var(--soft); }
+.hx-sm-n { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hx-sm .hx-donut, .hx-sm .hx-rings { width: 104px; height: 104px; animation: none; }
+.hx-sm .hx-dc { font-size: 38px; dominant-baseline: central; }
+.hx-sm-f { display: flex; flex-wrap: wrap; justify-content: center; align-items: baseline; gap: 0 6px; font-size: 12px; }
+.hx-sm-f b { font-family: var(--head); font-size: 18px; font-weight: 600; }
+.hx-sm-bars { display: flex; flex-direction: column; justify-content: center; gap: 5px; width: 100%; flex: 1; }
+.hx-sm-bars > span { display: grid; grid-template-columns: minmax(0, 1fr) 36px; align-items: center; gap: 6px; } .hx-sm-bars .off { opacity: .55; }
+.hx-sm-bars .hx-ftrack { height: 9px; } .hx-sm-bars small { font-size: 12px; text-align: right; font-variant-numeric: tabular-nums; }
+.hx-sm-none { display: flex; align-items: center; justify-content: center; flex: 1; min-height: 80px; font-size: 12px; text-align: center; }
+@media (max-width: 860px) { .hx-into { align-self: center; } .hx-smalls { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (prefers-reduced-motion: reduce) { .hx-sm { animation: none; } .hx-into:hover { transform: none; } }
