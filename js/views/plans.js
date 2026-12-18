@@ -1,5 +1,5 @@
 // ===== ทะเบียนแผน: แยกปีงบ › หน่วยงาน, ลงทะเบียน/แก้ไข, นำเข้า Excel, รายละเอียด + อัปเดตสถานะ =====
-import { S, plans, planYears, defaultYear, units, offices, statuses, statusOf, unitOf, userOf, can, isAdmin, isGuest, isKh, myUnit, staff, currentFY, cfg, KHWAENG_STAGES, canEditUnit, editableUnits, canAddPlan, planStatuses, procStatuses, approvedStatus, isProcStatus } from '../store.js';
+import { S, plans, planYears, defaultYear, units, offices, statuses, statusOf, unitOf, userOf, can, isAdmin, isGuest, isKh, myUnit, staff, currentFY, cfg, KHWAENG_STAGES, canEditUnit, editableUnits, canAddPlan, planStatuses, procStatuses, approvedStatus, isProcStatus, nowName } from '../store.js';
 import { call } from '../api.js';
 import { esc, $, $$, on, money, mil, num, kmText, kmParse, thDate, thDateTime, debounce, loadXLSX } from '../util.js';
 import { modal, modalHead, closeModal, toast, busy, avatar, statusPill, icon, empty } from '../ui.js';
@@ -34,7 +34,7 @@ export function view(main, arg, app) {
     <div class="fx">
     <select id="p-unit" aria-label="หน่วยงาน"><option value="all">ทุกหน่วยงาน</option>${units().map((u) => `<option ${u.name === ui.unit ? 'selected' : ''}>${esc(u.name)}</option>`).join('')}</select>
     <select id="p-office" aria-label="สำนัก"><option value="all">ทุกสำนัก</option>${offices().map((o) => `<option ${o.short === ui.office ? 'selected' : ''}>${esc(o.short)}</option>`).join('')}</select>
-    <select id="p-status" aria-label="สถานะ"><option value="all">ทุกสถานะ</option>${statusOptions(ui.status)}<option value="fix" ${ui.status === 'fix' ? 'selected' : ''}>มีส่งกลับแก้ไข</option><option value="late" ${ui.status === 'late' ? 'selected' : ''}>เลยกำหนดรอบส่ง</option></select>
+    <select id="p-status" aria-label="สถานะ"><option value="all">ทุกสถานะ</option>${statusOptions(ui.status)}<option value="s-unsent" ${ui.status === 's-unsent' ? 'selected' : ''}>ยังไม่ส่ง (ทั้งหมด)</option><option value="s-dept" ${ui.status === 's-dept' ? 'selected' : ''}>ส่งกรมแล้ว (รวมที่เห็นชอบแล้ว)</option><option value="fix" ${ui.status === 'fix' ? 'selected' : ''}>มีส่งกลับแก้ไข</option><option value="late" ${ui.status === 'late' ? 'selected' : ''}>เลยกำหนดรอบส่ง</option></select>
     <select id="p-kw" aria-label="สถานะแขวง"><option value="all">สถานะแขวง: ทั้งหมด</option>${KHWAENG_STAGES.map((s) => `<option ${s === ui.kw ? 'selected' : ''}>${esc(s)}</option>`).join('')}</select>
     <select id="p-kh" aria-label="สถานะเขต"><option value="all">สถานะเขต: ทั้งหมด</option>${khetKeys().map((s) => `<option ${s === ui.kh ? 'selected' : ''}>${esc(s)}</option>`).join('')}</select>
     ${procStatuses().length ? `<select id="p-pr" aria-label="สถานะจัดซื้อจัดจ้าง"><option value="all">จัดซื้อจัดจ้าง: ทั้งหมด</option><option value="wait" ${ui.pr === 'wait' ? 'selected' : ''}>รอเริ่มจัดซื้อ</option>${procStatuses().map((s) => `<option value="${esc(s.status_code)}" ${s.status_code === ui.pr ? 'selected' : ''}>${esc(s.name)}</option>`).join('')}</select>` : ''}
@@ -65,7 +65,7 @@ export function view(main, arg, app) {
 const nFilt = () => ['unit', 'office', 'status', 'kw', 'kh', 'pr'].filter((k) => ui[k] !== 'all').length;
 /** ตัวเลือกสถานะแบ่ง 2 กลุ่ม: สถานะแผน • สถานะจัดซื้อจัดจ้าง */
 function statusOptions(cur, list) {
-  const g = (l) => l.map((s) => `<option value="${esc(s.status_code)}" ${s.status_code === cur ? 'selected' : ''}>${esc(s.name)}</option>`).join('');
+  const g = (l) => l.map((s) => `<option value="${esc(s.status_code)}" ${s.status_code === cur ? 'selected' : ''}>${esc(list ? s.name : nowName(s))}</option>`).join('');   // ไม่มี list = ตัวกรอง: ใช้ชื่อ "ตอนนี้อยู่ขั้นไหน"
   const pl = (list || statuses()).filter((s) => !isProcStatus(s)), pr = (list || statuses()).filter(isProcStatus);
   return pr.length ? `<optgroup label="สถานะแผน">${g(pl)}</optgroup><optgroup label="สถานะจัดซื้อจัดจ้าง">${g(pr)}</optgroup>` : g(pl);
 }
@@ -80,7 +80,7 @@ function filtered() {
   return plans().filter((p) => p.fiscal_year === ui.year
     && (ui.unit === 'all' || p.unit === ui.unit) && (ui.office === 'all' || p.office === ui.office)
     && (ui.kw === 'all' || p.khwaeng.key === ui.kw) && (ui.kh === 'all' || p.khet.key === ui.kh) && (ui.pr === 'all' || p.procStage.key === ui.pr)
-    && (ui.status === 'all' || (ui.status === 'fix' ? p.rounds > 0 : ui.status === 'late' ? p.late : p.status === ui.status))
+    && (ui.status === 'all' || (ui.status === 'fix' ? p.rounds > 0 : ui.status === 'late' ? p.late : ui.status === 's-unsent' ? p.pg === 'ยังไม่ส่ง' : ui.status === 's-dept' ? DEPT(p) : p.status === ui.status))
     && (!q || [p.plan_id, p.id_code, p.work_code, p.work_name, p.unit, p.office, p.activity, p.province].concat(p.segs.flatMap((s) => [s.road, 'ทล.' + String(s.road).replace(/^ทล\.?\s*/, ''), s.control, s.section])).join(' ').toLowerCase().includes(q)));
 }
 
@@ -143,6 +143,9 @@ function statusCell(p) {
 /** บอกผู้ตรวจของแขวง: ผู้ดูแลระบบ / หัวหน้า / ธุรการ เปลี่ยนได้จากหัวกลุ่ม */
 const mayReviewer = () => !isKh() && (isAdmin() || ['หัวหน้า', 'ธุรการ'].includes(S.user.role));
 
+/** ส่งกรมแล้ว = รวมแผนที่กรมเห็นชอบและอยู่ในขั้นจัดซื้อแล้ว (นับเหมือนกราฟหน้าแรก) */
+const DEPT = (p) => ['ส่งกรมแล้ว', 'กรมเห็นชอบ'].includes(p.pg);
+
 function drawList(main) {
   const list = filtered(), yearAll = plans().filter((p) => p.fiscal_year === ui.year), ST = statuses();
   const g = (fn) => yearAll.filter(fn).length;
@@ -150,10 +153,10 @@ function drawList(main) {
     ['all', 'แผนทั้งหมด', yearAll.length, mil(yearAll.reduce((a, p) => a + p.budget, 0)) + ' ลบ.'],
     ['s-unsent', 'ยังไม่ส่ง', g((p) => p.pg === 'ยังไม่ส่ง'), ''],
     ['fix', 'มีส่งกลับแก้ไข', g((p) => p.rounds > 0), ''],
-    ['s-dept', 'ส่งกรมแล้ว', g((p) => ['ส่งกรมแล้ว', 'กรมเห็นชอบ'].includes(p.pg)), 'เห็นชอบ ' + g((p) => p.pg === 'กรมเห็นชอบ')],
+    ['s-dept', 'ส่งกรมแล้ว', g(DEPT), 'กรมเห็นชอบแล้ว ' + g((p) => p.pg === 'กรมเห็นชอบ')],
     ['late', 'เลยกำหนดรอบส่ง', g((p) => p.late), '']
   ].map((k) => `<button class="kpi ${ui.status === k[0] ? 'sel' : ''}" data-k="${k[0]}" ${k[0] === 'late' && k[2] ? 'style="background:var(--red-soft);color:var(--red)"' : ''}><span class="l">${esc(k[1])}</span><span class="v">${k[2]}</span><span class="s">${esc(k[3])}</span></button>`).join('');
-  on($('#p-sum'), '[data-k]', 'click', (e, b) => { const k = b.dataset.k; ui.status = k === 'all' ? 'all' : k === 's-unsent' ? (ST.find((s) => s.dash_group === 'ยังไม่ส่ง') || {}).status_code || 'all' : k === 's-dept' ? (ST.find((s) => s.dash_group === 'ส่งกรมแล้ว') || {}).status_code || 'all' : k; $('#p-status').value = ui.status; drawList(main); });
+  on($('#p-sum'), '[data-k]', 'click', (e, b) => { const k = b.dataset.k; ui.status = k; $('#p-status').value = ui.status; drawList(main); });
   $('#p-count').textContent = `ปีงบ ${ui.year} • แสดง ${list.length} จาก ${yearAll.length} แผน • งบประมาณ ${money(list.reduce((a, p) => a + p.budget, 0))} บาท • คลิกแถวเพื่อดูรายละเอียด`;
   const filtering = ui.q || ui.status !== 'all' || ui.office !== 'all' || ui.unit !== 'all' || ui.kw !== 'all' || ui.kh !== 'all' || ui.pr !== 'all';
   const box = $('#p-groups');
@@ -181,7 +184,7 @@ function drawList(main) {
     return `<section class="grp ${open ? 'open' : ''}" data-u="${esc(u.name)}">
       <div class="gh-row"><button class="gh" aria-expanded="${open}"><span class="chev">${icon('chev', 18)}</span><b style="font-family:var(--head);font-size:18px;font-weight:500;min-width:84px">${esc(u.name)}</b>
         <span class="small muted">${l.length} แผน • ${mil(l.reduce((a, p) => a + p.budget, 0))} ลบ.</span>
-        <span class="track" style="flex:1 1 140px;max-width:260px;height:10px">${c.map((v, i) => `<span style="flex-grow:${v};flex-basis:0;display:${v ? 'block' : 'none'};background:${ST[i].color}" data-tip="${esc(ST[i].name + '|' + v + ' แผน')}"></span>`).join('')}</span>
+        <span class="track" style="flex:1 1 140px;max-width:260px;height:10px">${c.map((v, i) => `<span style="flex-grow:${v};flex-basis:0;display:${v ? 'block' : 'none'};background:${ST[i].color}" data-tip="${esc(nowName(ST[i]) + '|' + v + ' แผน')}"></span>`).join('')}</span>
         <span class="small" style="font-weight:600;color:${sent / l.length < 0.85 ? 'var(--gold-ink)' : 'var(--good-ink)'}">${u.kind === 'เขต' ? 'ส่งกรมแล้ว' : 'ส่งแล้ว'} ${sent}/${l.length}</span>
         ${late ? `<span class="tag red">เลยกำหนด ${late}</span>` : ''}</button>
         <span class="gh-rev small muted">ผู้ตรวจ ${rev ? avatar(rev, 28) + '<b style="color:var(--ink);font-weight:500">' + esc(rev.full_name) + '</b>' : '—'}${mayReviewer() && u.kind !== 'เขต' ? `<button class="icon-btn sm" data-rev="${esc(u.name)}" title="เปลี่ยนผู้ตรวจ" aria-label="เปลี่ยนผู้ตรวจของ ${esc(u.name)}">${icon('edit', 15)}</button>` : ''}</span></div>

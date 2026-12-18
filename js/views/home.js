@@ -1,5 +1,5 @@
 // ===== หน้าแรก / Dashboard =====
-import { S, plans, planYears, defaultYear, units, offices, statuses, procStatuses, planStatuses, PLAN_GROUPS, isGuest, myOpenOrders, attendeesOf, currentFY, orderDone, assigneesOf, isKh, myUnit, syncAt } from '../store.js';
+import { S, plans, planYears, defaultYear, units, offices, statuses, procStatuses, planStatuses, PLAN_GROUPS, doneName, nowName, pctInt, pctParts, pctTxt, isGuest, myOpenOrders, attendeesOf, currentFY, orderDone, assigneesOf, isKh, myUnit, syncAt } from '../store.js';
 import { esc, $, on, mil, money, thDate, toDate, today, daysBetween, TH_DOW, loadXLSX, truthy } from '../util.js';
 /** ชื่อเล่น/ชื่อต้นสำหรับคำทักทาย (ตัดคำนำหน้า) • ชื่อในวงเล็บเหลี่ยมของบัญชีสาธิตใช้ทั้งชื่อ */
 const firstName = (n) => { const s = String(n || '').trim().replace(/^(นาย|นางสาว|นาง|น\.ส\.)\s*/, ''); return s.startsWith('[') ? s.replace(/[\[\]]/g, '') : s.split(/\s+/)[0]; };
@@ -47,7 +47,7 @@ export function dashboard(main, arg, app) {
       <label class="row muted right">ความก้าวหน้านับจาก <select class="inp" id="h-prog" style="height:34px;width:auto">${progOptions(ui.mode).map((c) => `<option value="${c.k}" ${c.k === ui.prog ? 'selected' : ''}>${esc(c.l)}</option>`).join('')}</select></label>
     </div>
     <div id="h-chart"></div>
-    <span class="faint">ตัวเลขสะสม: แผนที่ส่งกรมแล้วนับรวมใน "ส่งแผนแล้ว" ด้วย • คลิกแถวหน่วยงานเพื่อดูแยกสำนัก • กราฟสรุปอยู่ที่หน้าแรก</span>
+    <span class="faint">ตัวเลขสะสม: แผนที่กรมเห็นชอบแล้วนับรวมใน "ส่งกรมแล้ว" และ "ส่งแผนแล้ว" ด้วย • % ของขั้นจัดซื้อเทียบกับแผนที่กรมเห็นชอบแล้ว • คลิกแถวหน่วยงานเพื่อดูแยกสำนัก • กราฟสรุปอยู่ที่หน้าแรก</span>
   </section>
   <details class="card" id="h-bd" ${ui.bopen ? 'open' : ''}><summary class="hb-sum"><b>สร้างกราฟเปรียบเทียบเอง</b><span class="faint">เปรียบเทียบข้ามปีงบ หน่วยงาน สำนัก • แตะเพื่อเปิด</span></summary><section class="col" style="gap:14px;margin-top:12px" id="h-builder"></section></details>`;
   $('#h-bd').ontoggle = () => { ui.bopen = $('#h-bd').open; if (ui.bopen && !$('#h-builder').childElementCount) builder($('#h-builder'), all, app); };
@@ -97,7 +97,15 @@ const RING_FALLBACK = { 'แขวงส่งแล้ว': '#0071E3', 'ส่�
 const gColor = (g) => (planStatuses().find((s) => s.dash_group === g) || {}).color || RING_FALLBACK[g] || '#8E8E93';
 /** "เขต (3), แขวง 1 (2)" จากรายการแผน */
 const uniqUnits = (l) => { const c = {}; l.forEach((p) => (c[p.unit] = (c[p.unit] || 0) + 1)); return Object.keys(c).map((k) => uLabel(k) + ' (' + c[k] + ')').join(', '); };
-const pctOf = (v, n) => (n ? Math.round((v / n) * 100) : 0);
+const pctOf = pctInt;
+/** แผนตอนนี้อยู่ที่ไหน: แต่ละแผนอยู่ชิ้นเดียว บวกทุกชิ้น = ทั้งหมด • lv = ระดับขั้น (ชิ้นที่ lv ≥ ขั้นที่เลือก = นับใน % ของขั้นนั้น) */
+function planSlices(l) {
+  const fixS = planStatuses().find((s) => truthy(s.need_reason)), isFix = (p) => p.pg === 'แขวงส่งแล้ว' && !!p.st && truthy(p.st.need_reason), at = (g) => l.filter((p) => p.pg === g);
+  return [{ name: 'ยังไม่ส่ง', lv: 0, color: gColor('ยังไม่ส่ง'), list: at('ยังไม่ส่ง') },
+    { name: 'เขตกำลังตรวจ', lv: 1, color: gColor('แขวงส่งแล้ว'), list: at('แขวงส่งแล้ว').filter((p) => !isFix(p)) }]
+    .concat(fixS ? [{ name: fixS.name, lv: 1, color: fixS.color, list: l.filter(isFix) }] : [],
+      [{ name: 'รอกรมเห็นชอบ', lv: 2, color: gColor('ส่งกรมแล้ว'), list: at('ส่งกรมแล้ว') }, { name: 'กรมเห็นชอบแล้ว', lv: 3, color: gColor('กรมเห็นชอบ'), list: at('กรมเห็นชอบ') }]);
+}
 /* ---------- 2 ชุดซ้าย-ขวา: สถานะแผน | การจัดซื้อจัดจ้าง (owner 2026-12-18) • เลือกกราฟ โดนัท/แท่ง/วงแหวน • เลือก % ของขั้นไหน • นับแผน/งบ ---------- */
 const SET_KEY = 'home-sets';
 const setUi = { plan: { t: 'donut', k: '', m: 'count' }, proc: { t: 'donut', k: '', m: 'count' } };
@@ -105,21 +113,21 @@ try { const v = JSON.parse(localStorage.getItem(SET_KEY) || 'null'); if (v) ['pl
 const saveSets = () => { try { localStorage.setItem(SET_KEY, JSON.stringify(setUi)); } catch (e) {} };
 const CHARTS = [['donut', 'โดนัท'], ['bar', 'แท่ง'], ['ring', 'วงแหวน']];
 
-/** ข้อมูลของแต่ละชุด: segs = แบ่งตามสถานะล่าสุด (ใช้กับโดนัท) • cum = ถึงขั้นนี้แล้ว (สะสม ใช้กับแท่ง/วงแหวนและตัวเลข %) */
+/** ข้อมูลของแต่ละชุด: segs = ตอนนี้อยู่ขั้นไหน (ใช้กับโดนัท ชื่อแบบ nowName) • cum = ถึงขั้นนี้แล้ว (สะสม ใช้กับแท่ง/วงแหวนและตัวเลข %) */
 function setModel(kind, yearPlans) {
   if (kind === 'plan') {
     const G = { sent: 'แขวงส่งแล้ว', dept: 'ส่งกรมแล้ว', ok: 'กรมเห็นชอบ' };
     return { title: 'สถานะแผน', base: yearPlans, baseTxt: 'ทุกแผนในปีงบ', def: 'dept',
-      segs: PLAN_GROUPS.map((g) => ({ name: g, color: gColor(g), list: yearPlans.filter((p) => p.pg === g) })),
-      cum: colsFor('plan').filter((c) => G[c.k]).map((c) => ({ k: c.k, l: c.l, color: gColor(G[c.k]), f: c.f })) };
+      segs: planSlices(yearPlans),
+      cum: colsFor('plan').filter((c) => G[c.k]).map((c, i) => ({ k: c.k, l: c.l, lv: i + 1, color: gColor(G[c.k]), f: c.f })) };
   }
   const base = yearPlans.filter((p) => p.pg === 'กรมเห็นชอบ'), PS = procStatuses();
-  const cum = colsFor('proc').filter((c) => c.k.indexOf('p_') === 0).map((c) => ({ k: c.k, l: c.l, color: c.color, f: c.f }));
+  const cum = colsFor('proc').filter((c) => c.k.indexOf('p_') === 0).map((c, i) => ({ k: c.k, l: c.l, lv: i + 1, color: c.color, f: c.f }));
   return { title: 'การจัดซื้อจัดจ้าง', base, baseTxt: 'นับจากแผนที่กรมเห็นชอบแล้ว', def: cum.length ? cum[cum.length - 1].k : '',
-    segs: [{ name: 'รอเริ่มจัดซื้อ', color: '#C7C7CC', list: base.filter((p) => !p.proc) }].concat(PS.map((s) => ({ name: s.name, color: s.color, list: base.filter((p) => p.status === s.status_code) }))), cum };
+    segs: [{ name: 'รอเริ่มจัดซื้อ', lv: 0, color: '#C7C7CC', list: base.filter((p) => !p.proc) }].concat(PS.map((s, i) => ({ name: nowName(s), lv: i + 1, color: s.color, list: base.filter((p) => p.status === s.status_code) }))), cum };
 }
 
-/** โดนัท: ชิ้น = สถานะล่าสุด • ชิ้นที่นับเข้า % ที่เลือกเป็นสีเต็ม ที่เหลือจาง */
+/** โดนัท: ชิ้น = ขั้นที่แผนอยู่ตอนนี้ • ชิ้นที่นับเข้า % ที่เลือกเป็นสีเต็ม ที่เหลือจาง */
 function donutSVG(parts, tot, center, sub) {
   const R = 72, W = 26, C = 2 * Math.PI * R, shown = parts.filter((x) => x.v > 0), gap = shown.length > 1 ? 2.5 : 0;
   let acc = 0;
@@ -141,10 +149,14 @@ function setNums(M, u) {
   const byB = u.m === 'budget', val = (l) => (byB ? l.reduce((a, p) => a + p.budget, 0) / 1e6 : l.length);
   const fmtV = (v) => (byB ? v.toLocaleString('en-US', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) : String(Math.round(v)));
   const unitTxt = byB ? 'ล้านบาท' : 'แผน', tot = val(M.base), sel = M.cum.find((c) => c.k === u.k) || M.cum[0];
-  const cum = M.cum.map((c) => { const l = M.base.filter(c.f), v = val(l), p = tot ? Math.round((v / tot) * 100) : 0; return { ...c, v, p, n: l.length, txt: `${fmtV(v)} จาก ${fmtV(tot)} ${unitTxt} (${p}%)` }; });
+  const cum = M.cum.map((c) => { const l = M.base.filter(c.f), v = val(l), p = pctInt(v, tot); return { ...c, v, p, n: l.length, txt: `${fmtV(v)} จาก ${fmtV(tot)} ${unitTxt} (${p}%)` }; });
   const cur = cum.find((c) => c.k === (sel && sel.k)) || { v: 0, p: 0, l: '' };
-  const segs = M.segs.map((s) => { const v = val(s.list), p = tot ? Math.round((v / tot) * 100) : 0; return { ...s, v, p, on: !!sel && s.list.length > 0 && s.list.every(sel.f), txt: `${fmtV(v)} ${unitTxt} · ${p}%`, tip: `${s.name}|${s.list.length} แผน • ${mil(s.list.reduce((a, x) => a + x.budget, 0))} ลบ. (${p}%)` }; });
-  return { fmtV, unitTxt, tot, cum, cur, segs };
+  const vs = M.segs.map((s) => val(s.list)), ps = pctParts(vs);
+  const segs = M.segs.map((s, i) => { const v = vs[i], p = ps[i], pt = pctTxt(p, v); return { ...s, v, p, pt, on: !!sel && s.lv >= sel.lv, txt: `${fmtV(v)} ${unitTxt} · ${pt}`, tip: `${s.name}|${s.list.length} แผน • ${mil(s.list.reduce((a, x) => a + x.budget, 0))} ลบ. (${pt})` }; });
+  // ที่มาของตัวเลขใหญ่: "ส่งกรมแล้ว 84 = รอกรมเห็นชอบ 14 + กรมเห็นชอบแล้ว 70"
+  const parts = segs.filter((s) => s.on && s.v > 0);
+  const how = parts.length < 2 ? 'แต่ละแผนนับครั้งเดียว ตามขั้นที่อยู่ตอนนี้' : parts.length <= 3 ? `${cur.l} ${fmtV(cur.v)} = ${parts.map((s) => s.name + ' ' + fmtV(s.v)).join(' + ')}` : `${cur.l} ${fmtV(cur.v)} = ชิ้นสีเข้มรวมกัน`;
+  return { fmtV, unitTxt, tot, cum, cur, segs, how };
 }
 
 /** กราฟย่อยรายแขวง (owner 2026-12-18: กดกราฟใหญ่ → แตกเป็นกราฟเล็กของแต่ละแขวง) • แบบกราฟ/ขั้นที่เลือก/นับแผน-งบ ใช้ค่าเดียวกับกราฟใหญ่ */
@@ -174,13 +186,13 @@ function drawSet(el, kind, yearPlans) {
   let chartH = '';
   if (!M.base.length) chartH = `<div class="faint hx-set-empty">${kind === 'proc' ? 'ยังไม่มีแผนที่กรมเห็นชอบในปีงบนี้' : 'ยังไม่มีแผนในปีงบนี้'}</div>`;
   else if (u.d) chartH = smallCharts(kind, yearPlans, u, N);
-  else if (u.t === 'bar') chartH = `<div class="hx-cbars">${cum.map((c, i) => `<button class="hx-cbar${c.k === S_.k ? ' on' : ''}" data-into data-pick="${esc(c.k)}" data-tip="${esc(c.l + ' (ถึงขั้นนี้แล้ว)|' + c.txt + '|กดเพื่อดูแยกรายแขวง')}"><span class="small hx-fname"><i style="background:${esc(c.color)}"></i>${esc(c.l)}</span><span class="hx-ftrack"><i style="width:${Math.max(c.v ? 1.5 : 0, tot ? (c.v / tot) * 100 : 0).toFixed(1)}%;background:${esc(c.color)};animation-delay:${i * 60}ms"></i></span><b class="num">${fmtV(c.v)}<small> · ${c.p}%</small></b></button>`).join('')}</div>${foot('แถบ = ผ่านถึงขั้นนั้นแล้ว (นับรวมที่ไปขั้นถัดไป) • กดแถบเพื่อดูขั้นนั้นแยกรายแขวง')}`;
-  else if (u.t === 'ring') chartH = `<div class="hx-donutbox">${into(rings(cum, S_.k))}<ul class="hx-dleg">${cum.map((c) => `<li class="${c.k === S_.k ? '' : 'off'}" data-pick="${esc(c.k)}"><i style="background:${esc(c.color)}"></i><span class="grow">${esc(c.l)}</span><b>${c.p}%</b><span class="faint">${fmtV(c.v)}</span></li>`).join('')}</ul></div>${foot('วงแหวน = ผ่านถึงขั้นนั้นแล้ว (สะสม) • กดวงแหวนเพื่อดูรายแขวง แตะชื่อเพื่อเลือกตัวเลข %')}`;
-  else chartH = `<div class="hx-donutbox">${into(donutSVG(segs, tot, fmtV(tot), unitTxt))}<ul class="hx-dleg">${segs.map((s) => `<li class="${s.on ? '' : 'off'}" data-tip="${esc(s.tip)}"><i style="background:${esc(s.color)}"></i><span class="grow">${esc(s.name)}</span><b>${fmtV(s.v)}</b><span class="faint">${s.p}%</span></li>`).join('')}</ul></div>${foot(`โดนัท = สถานะล่าสุดของแต่ละแผน • สีเข้ม = นับรวมใน "${esc(S_.l)}" • กดโดนัทเพื่อดูรายแขวง`)}`;
+  else if (u.t === 'bar') chartH = `<div class="hx-cbars">${cum.map((c, i) => `<button class="hx-cbar${c.k === S_.k ? ' on' : ''}" data-into data-pick="${esc(c.k)}" data-tip="${esc(c.l + '|' + c.txt + '|กดเพื่อดูแยกรายแขวง')}"><span class="small hx-fname"><i style="background:${esc(c.color)}"></i>${esc(c.l)}</span><span class="hx-ftrack"><i style="width:${Math.max(c.v ? 1.5 : 0, tot ? (c.v / tot) * 100 : 0).toFixed(1)}%;background:${esc(c.color)};animation-delay:${i * 60}ms"></i></span><b class="num">${fmtV(c.v)}<small> · ${c.p}%</small></b></button>`).join('')}</div>${foot('แต่ละแถบนับรวมแผนที่ไปขั้นถัดไปแล้วด้วย • กดแถบเพื่อดูขั้นนั้นแยกรายแขวง')}`;
+  else if (u.t === 'ring') chartH = `<div class="hx-donutbox">${into(rings(cum, S_.k))}<ul class="hx-dleg">${cum.map((c) => `<li class="${c.k === S_.k ? '' : 'off'}" data-pick="${esc(c.k)}"><i style="background:${esc(c.color)}"></i><span class="grow">${esc(c.l)}</span><b>${c.p}%</b><span class="faint">${fmtV(c.v)}</span></li>`).join('')}</ul></div>${foot('แต่ละวงนับรวมแผนที่ไปขั้นถัดไปแล้วด้วย • กดวงแหวนเพื่อดูรายแขวง แตะชื่อเพื่อเลือกตัวเลข %')}`;
+  else chartH = `<div class="hx-donutbox">${into(donutSVG(segs, tot, fmtV(tot), unitTxt))}<ul class="hx-dleg">${segs.map((s) => `<li class="${s.on ? '' : 'off'}" data-tip="${esc(s.tip)}"><i style="background:${esc(s.color)}"></i><span class="grow">${esc(s.name)}</span><b>${fmtV(s.v)}</b><span class="faint">${s.pt}</span></li>`).join('')}</ul></div>${foot(`${esc(N.how)} • กดโดนัทเพื่อดูรายแขวง`)}`;
   el.innerHTML = `
     <div class="hx-set-head"><div class="col grow" style="gap:1px"><h2>${M.title}</h2><span class="faint small">${M.baseTxt} ${M.base.length} แผน</span></div>
       <div class="seg-ctl" data-t>${CHARTS.map(([k, l]) => `<button data-v="${k}" class="${u.t === k ? 'on' : ''}">${l}</button>`).join('')}</div></div>
-    <div class="hx-set-kpi"><b class="hx-big${kind === 'proc' ? ' hx-big2' : ''}">${S_.p}%</b><span class="col" style="gap:0"><span>${kind === 'proc' ? 'ผ่านขั้น ' : ''}${esc(S_.l)}</span><span class="faint small">${fmtV(S_.v)} จาก ${fmtV(tot)} ${unitTxt}</span></span></div>
+    <div class="hx-set-kpi"><b class="hx-big${kind === 'proc' ? ' hx-big2' : ''}">${S_.p}%</b><span class="col" style="gap:0"><span>${esc(S_.l)}</span><span class="faint small">${fmtV(S_.v)} จาก ${fmtV(tot)} ${unitTxt}</span></span></div>
     <div class="row wrap small hx-set-ctl"><label class="row muted" style="gap:6px">แสดง % ของ<select class="inp" data-k aria-label="เลือกตัวเลข %">${M.cum.map((c) => `<option value="${esc(c.k)}" ${c.k === S_.k ? 'selected' : ''}>${esc(c.l)}</option>`).join('')}</select></label>
       <div class="seg-ctl" data-m>${[['count', 'นับแผน'], ['budget', 'นับงบ']].map(([k, l]) => `<button data-v="${k}" class="${u.m === k ? 'on' : ''}">${l}</button>`).join('')}</div></div>
     <div class="hx-set-chart">${chartH}</div>`;
@@ -206,9 +218,9 @@ function dashData(yearPlans) {
       units: u.d ? byUnit.map((o) => { const m = setModel(kind, o.l); return { label: uLabel(o.u.name), n: m.base.length, N: setNums(m, u) }; }) : null };
   });
   return { year: ui.year, n: yearPlans.length, sets,
-    lead: `งบประมาณรวม ${mil(sum(yearPlans))} ล้านบาท · ส่งกรมแล้ว ${pctOf(dept, yearPlans.length)}%${last ? ` · ${last.name}แล้ว ${pctOf(okL.filter((p) => p.status === last.status_code).length, okL.length)}% ของแผนที่เห็นชอบ` : ''}`,
-    groups: PLAN_GROUPS.map((g) => ({ l: g, color: gColor(g) })),
-    units: byUnit.map(({ u, l }) => { const t = tally(l, colsFor('plan')); return { label: uLabel(u.name), p: pctOf(t.dept, t.n), n: t.n, budget: t.budget, late: t.late, fix: t.fixN, band: PLAN_GROUPS.map((g) => ({ v: l.filter((p) => p.pg === g).length, color: gColor(g) })), proc: last && t.ok ? { l: last.name, color: last.color, v: l.filter((p) => p.status === last.status_code).length, of: t.ok } : null }; }),
+    lead: `งบประมาณรวม ${mil(sum(yearPlans))} ล้านบาท · ส่งกรมแล้ว ${pctOf(dept, yearPlans.length)}%${last ? ` · ${doneName(last.name)} ${pctOf(okL.filter((p) => p.status === last.status_code).length, okL.length)}% ของแผนที่เห็นชอบ` : ''}`,
+    groups: planSlices([]).map((g) => ({ l: g.name, color: g.color })),
+    units: byUnit.map(({ u, l }) => { const t = tally(l, colsFor('plan')); return { label: uLabel(u.name), p: pctOf(t.dept, t.n), v: t.dept, n: t.n, budget: t.budget, late: t.late, fix: t.fixN, band: planSlices(l).map((g) => ({ v: g.list.length, color: g.color })), proc: last && t.ok ? { l: doneName(last.name), color: last.color, v: l.filter((p) => p.status === last.status_code).length, of: t.ok } : null }; }),
     offs: offices().map((o) => ({ o: o.short, b: sum(yearPlans.filter((p) => p.office === o.short)) })).filter((x) => yearPlans.some((p) => p.office === x.o)).sort((a, b) => b.b - a.b),
     watch: [{ v: yearPlans.filter((p) => p.late).length, l: 'เลยกำหนดรอบส่ง', color: '#FF3B30' }, { v: yearPlans.filter((p) => p.st && truthy(p.st.need_reason)).length, l: 'ถูกส่งกลับแก้ไข', color: '#B25E00' }, { v: yearPlans.filter((p) => p.pg === PLAN_GROUPS[0]).length, l: PLAN_GROUPS[0] }].concat(PS.length ? [{ v: okL.filter((p) => !p.proc).length, l: 'เห็นชอบแล้ว รอเริ่มจัดซื้อ', color: '#6E3FA3' }] : []) };
 }
@@ -226,7 +238,7 @@ export function view(main, arg, app) {
   const maxB = Math.max(1, ...offs.map((x) => x.b));
   const fixL = yearPlans.filter((p) => p.st && truthy(p.st.need_reason)).sort((a, b) => b.rounds - a.rounds), lateL = yearPlans.filter((p) => p.late);
   const hello = isGuest() ? 'ยินดีต้อนรับ (ผู้เยี่ยมชม)' : 'สวัสดีคุณ' + esc(firstName(S.user.full_name)) + (isKh() ? ' จาก' + esc(uLabel(myUnit())) : '');
-  const bar = (l) => { const tot = l.length; return `<span class="hx-mini">${PLAN_GROUPS.map((g) => { const k = l.filter((p) => p.pg === g).length; return k ? `<i style="flex:${k};background:${esc(gColor(g))}" data-tip="${esc(g + '|' + k + ' แผน (' + pctOf(k, tot) + '%)')}"></i>` : ''; }).join('')}</span>`; };
+  const bar = (l) => { const tot = l.length; return `<span class="hx-mini">${planSlices(l).map((g) => { const k = g.list.length; return k ? `<i style="flex:${k};background:${esc(g.color)}" data-tip="${esc(g.name + '|' + k + ' แผน (' + pctOf(k, tot) + '%)')}"></i>` : ''; }).join('')}</span>`; };
 
   main.innerHTML = `
   <section class="hx-hero">
@@ -234,7 +246,7 @@ export function view(main, arg, app) {
       <span class="muted small row wrap" style="gap:4px 10px"><span>${hello} · วัน${TH_DOW[new Date().getDay()]}ที่ ${thDate(new Date())}</span><span class="season">${icon('snow', 13)}สุขสันต์วันคริสต์มาสและเทศกาลปีใหม่</span></span>
       <label class="hx-eye">แผนงานปีงบประมาณ <select id="hx-year" aria-label="ปีงบประมาณ">${years.length ? years.map((y) => `<option value="${y}" ${y === ui.year ? 'selected' : ''}>${y}${y === fy ? ' (ปัจจุบัน)' : ''}</option>`).join('') : `<option>${fy}</option>`}</select></label>
       <h1 class="hx-title">ภาพรวมแผนงาน <span class="hx-big">${n}</span> <span class="hx-unit-t">แผน</span></h1>
-      <p class="hx-lead">งบประมาณรวม ${mil(sum(yearPlans))} ล้านบาท · ส่งกรมแล้ว ${pctOf(t.dept || 0, n)}%${PS.length ? ` · ${esc(PS[PS.length - 1].name)}แล้ว ${pctOf(yearPlans.filter((p) => p.status === PS[PS.length - 1].status_code).length, yearPlans.filter((p) => p.pg === 'กรมเห็นชอบ').length)}% ของแผนที่เห็นชอบ` : ''}${ui.year < fy ? ' · ปีงบนี้ปิดแล้ว' : ''}</p>
+      <p class="hx-lead">งบประมาณรวม ${mil(sum(yearPlans))} ล้านบาท · ส่งกรมแล้ว ${pctOf(t.dept || 0, n)}%${PS.length ? ` · ${esc(doneName(PS[PS.length - 1].name))} ${pctOf(yearPlans.filter((p) => p.status === PS[PS.length - 1].status_code).length, yearPlans.filter((p) => p.pg === 'กรมเห็นชอบ').length)}% ของแผนที่เห็นชอบ` : ''}${ui.year < fy ? ' · ปีงบนี้ปิดแล้ว' : ''}</p>
       <div class="row wrap" style="gap:8px"><a class="btn pri" href="#/dash">${icon('chart', 16)}ตารางสรุปสถานะ</a>${isGuest() ? '' : `<a class="btn" href="#/plans">${icon('list', 16)}ทะเบียนแผน</a>`}${years.length ? `<button class="btn" id="hx-img">${icon('image', 16)}บันทึกภาพ</button>` : ''}</div>
     </div>
   </section>
@@ -243,7 +255,7 @@ export function view(main, arg, app) {
   <section class="col" style="gap:10px">
     <div class="row wrap"><h2 class="grow">ความก้าวหน้ารายหน่วยงาน</h2><span class="faint small">ตัวเลขใหญ่ = % ส่งกรมแล้ว • แตะเพื่อดูตารางสรุปของหน่วยงานนั้น</span></div>
     <div class="hx-units">${us.map((u) => { const l = yearPlans.filter((p) => p.unit === u.name), tu = tally(l, colsFor('plan')), lt = l.filter((p) => p.late).length, fx = l.filter((p) => p.st && truthy(p.st.need_reason)).length;
-      return `<button class="card hx-unit" data-unit="${esc(u.name)}"><span class="muted small">${esc(uLabel(u.name))}</span><b class="hx-pct">${pctOf(tu.dept, tu.n)}<small>%</small></b>${bar(l)}<span class="faint">${tu.n} แผน · ${mil(sum(l))} ลบ.</span>${PS.length && tu.ok ? `<span class="small hx-uproc" data-tip="${esc('จัดซื้อจัดจ้าง ' + uLabel(u.name) + '|' + PS.map((s) => s.name + ' ' + l.filter((p) => p.status === s.status_code).length).join(' • ') + ' • รอเริ่ม ' + l.filter((p) => p.pg === 'กรมเห็นชอบ' && !p.proc).length)}"><i style="background:${esc(PS[PS.length - 1].color)}"></i>${esc(PS[PS.length - 1].name)} <b>${l.filter((p) => p.status === PS[PS.length - 1].status_code).length}/${tu.ok}</b></span>` : ''}${lt || fx ? `<span class="row wrap" style="gap:4px">${lt ? `<span class="tag red">เลยกำหนด ${lt}</span>` : ''}${fx ? `<span class="tag gold">แก้ไข ${fx}</span>` : ''}</span>` : ''}</button>`; }).join('')}</div>
+      return `<button class="card hx-unit" data-unit="${esc(u.name)}"><span class="muted small">${esc(uLabel(u.name))}</span><b class="hx-pct">${pctOf(tu.dept, tu.n)}<small>%</small></b>${bar(l)}<span class="faint">${tu.dept} จาก ${tu.n} แผน · ${mil(sum(l))} ลบ.</span>${PS.length && tu.ok ? `<span class="small hx-uproc" data-tip="${esc('จัดซื้อจัดจ้าง ' + uLabel(u.name) + '|' + PS.map((s) => nowName(s) + ' ' + l.filter((p) => p.status === s.status_code).length).join(' • ') + ' • รอเริ่ม ' + l.filter((p) => p.pg === 'กรมเห็นชอบ' && !p.proc).length)}"><i style="background:${esc(PS[PS.length - 1].color)}"></i>${esc(doneName(PS[PS.length - 1].name))} <b>${l.filter((p) => p.status === PS[PS.length - 1].status_code).length}/${tu.ok}</b></span>` : ''}${lt || fx ? `<span class="row wrap" style="gap:4px">${lt ? `<span class="tag red">เลยกำหนด ${lt}</span>` : ''}${fx ? `<span class="tag gold">แก้ไข ${fx}</span>` : ''}</span>` : ''}</button>`; }).join('')}</div>
   </section>
   <div class="hx-two">
     <section class="card col" style="gap:10px"><div class="row"><h2 class="grow">งบประมาณแยกสำนัก</h2><span class="faint small">ล้านบาท</span></div>
@@ -283,8 +295,8 @@ function drill(unit, yearPlans) {
   const l = yearPlans.filter((p) => p.unit === unit), ST = statuses();
   const cats = offices().map((o) => { const x = l.filter((p) => p.office === o.short); return x.length ? { key: o.short, label: o.short, values: ST.map((s) => x.filter((p) => p.status === s.status_code).length) } : null; }).filter(Boolean);
   const sent = l.filter((p) => p.sent).length;
-  modal(`${modalHead(uLabel(unit) + ' • ' + l.length + ' แผน', 'งบประมาณ ' + mil(l.reduce((a, p) => a + p.budget, 0)) + ' ลบ. • ส่งแล้ว ' + sent + '/' + l.length)}
-    ${chart({ cats, series: ST.map((s) => ({ label: s.name, color: s.color })), type: 'hbar', unit: 'แผน' })}
+  modal(`${modalHead(uLabel(unit) + ' • ' + l.length + ' แผน', 'งบประมาณ ' + mil(l.reduce((a, p) => a + p.budget, 0)) + ' ลบ. • ' + ((units().find((u) => u.name === unit) || {}).kind === 'เขต' ? 'ส่งกรมแล้ว ' : 'แขวงส่งแล้ว ') + sent + ' จาก ' + l.length + ' แผน')}
+    ${chart({ cats, series: ST.map((s) => ({ label: nowName(s), color: s.color })), type: 'hbar', unit: 'แผน' })}
     <div class="dlg-foot"><button class="btn" data-dismiss>ปิด</button>${isGuest() ? '' : `<a class="btn pri" href="#/plans" data-dismiss onclick="sessionStorage.setItem('plan-unit',${esc(JSON.stringify(unit))})">เปิดทะเบียนแผนของ ${esc(unit)}</a>`}</div>`, { wide: true });
 }
 
@@ -298,11 +310,11 @@ async function exportYear(rows) {
 /* ---------- กราฟสร้างเอง ---------- */
 function builder(box, all, app) {
   const cb = ui.cb, ST = statuses(), years = planYears().slice().sort();
-  const METRICS = [['count', 'จำนวนแผน', 'แผน', 1], ['budget', 'งบประมาณที่ได้รับ', 'ลบ.', 1], ['avg', 'งบประมาณเฉลี่ยต่อแผน', 'ลบ.', 0], ['segs', 'จำนวนช่วงสายทาง', 'ช่วง', 1], ['length', 'ระยะทางรวม', 'กม.', 1], ['rounds', 'รอบส่งกลับแก้ไข', 'รอบ', 1], ['pctSent', '% ส่งแล้ว', '%', 0], ['pctOk', '% กรมเห็นชอบ', '%', 0]];
-  const DIMS = [['year', 'ปีงบประมาณ'], ['unit', 'หน่วยงาน'], ['office', 'สำนัก'], ['status', 'สถานะ']];
+  const METRICS = [['count', 'จำนวนแผน', 'แผน', 1], ['budget', 'งบประมาณที่ได้รับ', 'ลบ.', 1], ['avg', 'งบประมาณเฉลี่ยต่อแผน', 'ลบ.', 0], ['segs', 'จำนวนช่วงสายทาง', 'ช่วง', 1], ['length', 'ระยะทางรวม', 'กม.', 1], ['rounds', 'รอบส่งกลับแก้ไข', 'รอบ', 1], ['pctSent', '% ส่งแล้ว', '%', 0], ['pctOk', '% กรมเห็นชอบแล้ว', '%', 0]];
+  const DIMS = [['year', 'ปีงบประมาณ'], ['unit', 'หน่วยงาน'], ['office', 'สำนัก'], ['status', 'ขั้นที่อยู่ตอนนี้']];
   const M = METRICS.find((m) => m[0] === cb.metric) || METRICS[0];
   const pool = all.filter((p) => cb.years[p.fiscal_year] && (cb.unit === 'all' || p.unit === cb.unit) && (cb.office === 'all' || p.office === cb.office) && (cb.status === 'all' || p.status === cb.status));
-  const keys = (d) => d === 'year' ? years.filter((y) => cb.years[y]).map((y) => ({ k: y, label: 'ปีงบ ' + y })) : d === 'unit' ? units().map((u) => ({ k: u.name, label: uLabel(u.name) })) : d === 'office' ? offices().map((o) => ({ k: o.short, label: o.short })) : d === 'status' ? ST.map((s) => ({ k: s.status_code, label: s.name, color: s.color })) : [{ k: '*', label: M[1] }];
+  const keys = (d) => d === 'year' ? years.filter((y) => cb.years[y]).map((y) => ({ k: y, label: 'ปีงบ ' + y })) : d === 'unit' ? units().map((u) => ({ k: u.name, label: uLabel(u.name) })) : d === 'office' ? offices().map((o) => ({ k: o.short, label: o.short })) : d === 'status' ? ST.map((s) => ({ k: s.status_code, label: nowName(s), color: s.color })) : [{ k: '*', label: M[1] }];
   const val = (p, d) => d === 'year' ? p.fiscal_year : d === 'unit' ? p.unit : d === 'office' ? p.office : d === 'status' ? p.status : '*';
   const meas = (l) => {
     if (!l.length) return 0;
@@ -338,7 +350,7 @@ function builder(box, all, app) {
       <span class="muted">ปีงบ</span>${years.map((y) => `<button class="chip ${cb.years[y] ? 'on' : ''}" data-y="${y}">${y}</button>`).join('')}
       <label class="row muted">หน่วยงาน ${sel('cb-unit', [['all', 'ทั้งเขต']].concat(units().map((u) => [u.name, uLabel(u.name)])), cb.unit)}</label>
       <label class="row muted">สำนัก ${sel('cb-office', [['all', 'ทุกสำนัก']].concat(offices().map((o) => [o.short, o.short])), cb.office)}</label>
-      <label class="row muted">สถานะ ${sel('cb-status', [['all', 'ทุกสถานะ']].concat(ST.map((s) => [s.status_code, s.name])), cb.status)}</label>
+      <label class="row muted">สถานะ ${sel('cb-status', [['all', 'ทุกสถานะ']].concat(ST.map((s) => [s.status_code, nowName(s)])), cb.status)}</label>
     </div>
     <div id="cb-chart"></div>
     <span class="faint">${!M[3] && (cb.type === 'stack' || cb.type === 'donut') ? '"' + esc(M[1]) + '" รวมกันไม่ได้ จึงแสดงเป็นแท่งเปรียบเทียบ • ' : ''}${pool.length} แผนจากทะเบียนแผน • ข้อมูลชุดเดียวกับทุกหน้า</span>`;
