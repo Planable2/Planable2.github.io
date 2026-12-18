@@ -799,3 +799,6 @@ h1 .h-sub { font-weight: 400; color: var(--muted); margin-left: 4px; }
 /* tabs: plan register | summary tables */
 .plan-tabs { align-self: flex-start; margin-bottom: 2px; }
 .plan-tabs a { text-decoration: none; }
+
+/* big gradient numbers: background-clip:text cuts glyph parts outside the box (the % circles), so pad the box */
+.hx-big, .hx-big2 { padding: .06em .12em .08em .02em; margin: -.06em -.08em -.08em -.02em; }
