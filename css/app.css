@@ -731,3 +731,28 @@ h1 .h-sub { font-weight: 400; color: var(--muted); margin-left: 4px; }
   .hx-units { grid-template-columns: repeat(2, minmax(0, 1fr)); } .hx-pct { font-size: 28px; }
   .hx-obar { grid-template-columns: 92px minmax(0, 1fr) 56px; }
 }
+/* ===== หน้าแรก: การจัดซื้อจัดจ้าง (2026-12-18) ===== */
+.hx-pc { display: flex; flex-direction: column; gap: 16px; padding: 18px 22px; }
+.hx-pc-head { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+.hx-pc-head > .col { flex: 1; min-width: 240px; }
+.hx-pc-title { font-size: 24px; letter-spacing: -.015em; }
+.hx-big2 { font-size: 44px; background: linear-gradient(100deg, #6E3FA3 10%, #AF52DE 90%); -webkit-background-clip: text; background-clip: text; }
+.hx-pc-wait { display: flex; align-items: center; gap: 10px; padding: 10px 16px; border-radius: 14px; background: var(--soft); }
+.hx-pc-wait b { font-family: var(--head); font-size: 30px; font-weight: 600; color: #6E3FA3; font-variant-numeric: tabular-nums; }
+.hx-funnel { display: flex; flex-direction: column; gap: 8px; }
+.hx-frow { display: grid; grid-template-columns: 170px minmax(0, 1fr) 96px 86px; align-items: center; gap: 12px; }
+.hx-fname { display: flex; align-items: center; gap: 7px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hx-fname i, .hx-uproc i { width: 9px; height: 9px; border-radius: 50%; flex-shrink: 0; }
+.hx-ftrack { height: 14px; border-radius: 0 5px 5px 0; background: var(--soft2); }
+.hx-ftrack i { display: block; height: 100%; border-radius: 0 5px 5px 0; transform-origin: left; animation: hx-grow .8s cubic-bezier(.2, .8, .2, 1) both; }
+.hx-frow b { font-family: var(--head); font-size: 18px; font-weight: 600; text-align: right; }
+.hx-frow b small { font-size: 12.5px; font-weight: 500; color: var(--muted); }
+.hx-uproc { display: inline-flex; align-items: center; gap: 5px; color: var(--muted); }
+.hx-uproc b { color: var(--ink); }
+.hx-watch { grid-template-columns: repeat(2, 1fr); }
+@media (prefers-reduced-motion: reduce) { .hx-ftrack i { animation: none; } }
+@media (max-width: 860px) {
+  .hx-pc { padding: 16px; } .hx-pc-title { font-size: 20px; } .hx-big2 { font-size: 36px; }
+  .hx-frow { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "n b" "t t" "w w"; row-gap: 3px; column-gap: 8px; }
+  .hx-fname { grid-area: n; } .hx-frow b { grid-area: b; font-size: 16px; } .hx-ftrack { grid-area: t; height: 10px; } .hx-fnow { grid-area: w; }
+}
