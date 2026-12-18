@@ -1,7 +1,7 @@
 // ===== จุดเริ่มแอป: เข้าสู่ระบบ, เมนู, เปลี่ยนหน้า =====
 import { CONFIG } from './config.js';
-import { call, token, DEMO } from './api.js';
-import { S, load, isGuest, isAdmin, isKh, myUnit, can, myOpenOrders, pendingFiles, pendingUsers, invalidate, badgeInfo, canAddPlan, setting, syncAt } from './store.js';
+import { call, token, DEMO, regionPick, bindRgPick } from './api.js';
+import { S, load, isGuest, isAdmin, isKh, myUnit, region, regions, rgPick, can, myOpenOrders, pendingFiles, pendingUsers, invalidate, badgeInfo, canAddPlan, setting, syncAt } from './store.js';
 import { esc, $, $$, on, uniq, thDate, thDateTime } from './util.js';
 import { icon, avatar, toast, closeModal, markRouteModal } from './ui.js';
 import { loginView, linkLineFlow } from './views/login.js';
@@ -93,7 +93,7 @@ function showLogin() {
 
 async function logout() {
   try { await call('logout'); } catch (e) {}
-  token.set(''); S.user = null;
+  token.set(''); regionPick.set(''); S.user = null;
   try { if (window.liff && CONFIG.LIFF_ID && liff.isLoggedIn && liff.isLoggedIn()) liff.logout(); } catch (e) {}
   location.hash = '';
   showLogin();
@@ -177,7 +177,7 @@ function shell(r) {
   const o = isGuest() || isKh() ? 0 : can('classify_file') ? pendingFiles().length : 0, more = isGuest() || isKh() ? 0 : myOpenOrders().length + (isAdmin() ? pendingUsers().length : 0);
   appBadge(isGuest() ? 0 : badgeInfo().n);
   fuelFI = fuelInfo(); const tk = fuelNav(fuelFI);
-  const key = JSON.stringify([items, bn, o, more, me.user_id, me.full_name, me.line_picture_url, isGuest(), tk]);
+  const key = JSON.stringify([items, bn, o, more, me.user_id, me.full_name, me.line_picture_url, isGuest(), tk, (region() || {}).region_id, regions().length]);
   if (key !== shellKey || !$('#topnav')) { shellKey = key; build(items, bn, o, more, me, tk); }
   sync(r);
 }
@@ -223,6 +223,7 @@ function build(items, bn, o, more, me, tk) {
       <nav class="tn-links" aria-label="เมนูหลัก">${items.map((m) => `<a class="tn-link" href="#/${m.href}" data-k="${m.k}">${esc(m.label)}${m.badge ? `<span class="badge">${m.badge}</span>` : ''}</a>`).join('')}</nav>
       ${tk}
       ${isGuest() ? '' : `<button class="icon-btn" id="btn-search" title="ค้นหาทั้งเว็บ (กด / หรือ Ctrl+K)" aria-label="ค้นหาทั้งเว็บ">${icon('search', 18)}</button>`}
+      ${rgPick('rg-pick')}
       ${DEMO ? '<span class="tag gold">โหมดสาธิต</span>' : ''}
       ${isKh() ? `<span class="tag green" title="บัญชีสมาชิกแขวง">${esc(myUnit())}</span>` : ''}
       ${isGuest() ? '<span class="tag gold">ผู้เยี่ยมชม</span>' : `<a href="#/profile" class="icon-btn" title="โปรไฟล์ของฉัน">${avatar(me, 28)}</a>`}
@@ -265,6 +266,7 @@ function build(items, bn, o, more, me, tk) {
   $('#dim').addEventListener('mouseenter', () => show(null));
   $$('.fly a', tn).forEach((a) => a.addEventListener('click', () => show(null)));
   $('#btn-logout').onclick = () => logout();
+  bindRgPick($('#rg-pick'));
   if ($('#btn-search')) $('#btn-search').onclick = () => openSearch();
   $('#btn-deco').onclick = (e) => { localStorage.setItem('deco', decoOn() ? 'off' : 'on'); applyDeco(); e.currentTarget.setAttribute('aria-pressed', decoOn()); toast(decoOn() ? 'เปิดของตกแต่งเทศกาลแล้ว' : 'ปิดของตกแต่งเทศกาลแล้ว'); };
   fly ={ close: () => show(null) };

@@ -231,6 +231,7 @@ function db() {
   return DB;
 }
 function persist() { try { localStorage.setItem(KEY, JSON.stringify(DB)); } catch (e) {} }
+const DEMO_REGION = { region_id: 'R2', name: 'สำนักงานทางหลวงที่ 2 (แพร่)', short: 'สทล.2 (แพร่)', active: true };
 export function resetDemo() { DB = seed(); persist(); }
 
 const pub = (u) => { const o = Object.assign({}, u); delete o._pw; o.has_password = !!u._pw; return o; };
@@ -306,7 +307,7 @@ function savePlanCore(u, plan, segments, opts = {}) {
 }
 
 const ACTIONS = {
-  ping: () => ({ version: 'demo', units: db().cfg.cfg_Units.filter((u) => u.kind === 'แขวง' && u.active !== false).map((u) => u.name) }),
+  ping: () => ({ version: 'demo', regions: [DEMO_REGION], units: db().cfg.cfg_Units.filter((u) => u.kind === 'แขวง' && u.active !== false).map((u) => u.name) }),
   login: (p) => {
     const u = db().db.Users.find((x) => x.username && x.username.toLowerCase() === String(p.username || '').trim().toLowerCase());
     if (!u || u._pw !== p.password) throw new Error('ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง (โหมดสาธิต: รหัสผ่าน demo1234)');
@@ -340,7 +341,9 @@ const ACTIONS = {
   },
   bootstrap: (p, u) => {
     const C = db().cfg, D = db().db, internal = can(u, 'view_internal'), kh = khUnit(u);
-    const out = { user: pub(u), perms: Object.assign({}, role(u), { edit_price: T(u.is_admin) || (internal && T(u.can_edit_price)) }), cfg: {}, db: {}, meta: { sync: db().sync || {} } };
+    if (!C.cfg_Regions || !C.cfg_Regions.length) C.cfg_Regions = [Object.assign({ line_group_id: '', sort: 1 }, DEMO_REGION)];   // ข้อมูลสาธิตเก่ายังไม่มีตารางเขต
+    const RG = C.cfg_Regions[0];
+    const out = { user: pub(u), perms: Object.assign({}, role(u), { edit_price: T(u.is_admin) || (internal && T(u.can_edit_price)) }), cfg: {}, db: {}, meta: { sync: db().sync || {}, region: RG, regions: [RG] } };   // โหมดสาธิต = เขตเดียว
     if (kh) {
       out.perms = { role: u.role, view_internal: false, edit_plan: false, update_status: false, manage_meeting: false, record_order: false, classify_file: false, edit_price: false, badge: 'none' };
       out.user.scope = 'khwaeng'; out.user.unit_kind = 'แขวง';

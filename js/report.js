@@ -1,6 +1,6 @@
 // ===== รายงานสถานะแผน: ตาราง (หน้าเว็บ) + วาดเป็นภาพ PNG (canvas) เพื่อส่งรายงานทาง LINE/มือถือ =====
 // สถานะ 2 กลุ่ม: สถานะแผน (ยังไม่ส่ง → แขวงส่ง → ส่งกรม → เห็นชอบ) • สถานะจัดซื้อจัดจ้าง (เห็นชอบ → ร่าง TOR → … → ลงนามสัญญา)
-import { units, offices, statuses, setting, PLAN_GROUPS, planStatuses, procStatuses, approvedStatus } from './store.js';
+import { units, offices, statuses, setting, regionShort, PLAN_GROUPS, planStatuses, procStatuses, approvedStatus } from './store.js';
 import { esc, mil, money, thDate, truthy } from './util.js';
 import { modal, modalHead, toast, icon } from './ui.js';
 
@@ -27,7 +27,7 @@ const progLabel = (mode, prog) => (colsFor(mode).find((c) => c.k === prog) || { 
 const progShort = (mode, prog) => { const c = colsFor(mode).find((x) => x.k === prog) || { l: prog, s: prog }; return '% ' + (c.l.length <= 12 ? c.l : c.s); };
 /** ตัวเลือกที่ส่งเข้ามา (mode/prog) → ค่าที่ใช้ได้จริง */
 function opt(o = {}) { const mode = MODES[o.mode] ? o.mode : 'plan'; const prog = progOptions(mode).some((c) => c.k === o.prog) ? o.prog : defaultProg(mode); return { mode, prog, cols: colsFor(mode) }; }
-export const ORG = () => setting('org_name', 'สทล.2 (แพร่)');
+export const ORG = () => regionShort();   // ชื่อเขตบนหัวภาพ/รายงาน (เขตที่กำลังดู)
 /** ชื่อหน่วยงานแบบสั้น: "แขวงทางหลวงน่านที่ 1" → "น่านที่ 1" */
 export const uLabel = (n) => String(n || '').replace(/^แขวงทางหลวง(ชนบท)?\s*/, '') || String(n || '');
 
@@ -106,17 +106,18 @@ export function pendingHTML(set, o) {
 }
 
 /* ---------- ภาพรายงาน (canvas) ---------- */
-const W = 1000, PAD = 28, C = { ink: '#1D1D1F', muted: '#6E6E73', faint: '#86868B', line: '#E5E5EA', soft: '#F5F5F7', card: '#FFFFFF', panel: '#1D1D1F', bar: '#0071E3', total: '#F2F2F7', head: '#EFEFF4' };
+const W = 1000, PAD = 28;
+export const C = { ink: '#1D1D1F', muted: '#6E6E73', faint: '#86868B', line: '#E5E5EA', soft: '#F5F5F7', card: '#FFFFFF', panel: '#1D1D1F', bar: '#0071E3', total: '#F2F2F7', head: '#EFEFF4' };
 const TILE = ['#FFFFFF', '#E8F1FD', '#FFF4E0', '#E3F6F9', '#E6F4EA', '#F3EEFB', '#FDECEB', '#EAF0FF', '#EFEFF4'];
 const FH = "'Google Sans', 'Noto Sans Thai', sans-serif", FB = "'Google Sans', 'Noto Sans Thai', sans-serif";
-const font = (ctx, size, w = 400, head = false) => (ctx.font = `${w} ${size}px ${head ? FH : FB}`);
-function text(ctx, s, x, y, { size = 16, w = 400, head = false, color = C.ink, align = 'left', max } = {}) {
+export const font = (ctx, size, w = 400, head = false) => (ctx.font = `${w} ${size}px ${head ? FH : FB}`);
+export function text(ctx, s, x, y, { size = 16, w = 400, head = false, color = C.ink, align = 'left', max } = {}) {
   font(ctx, size, w, head); ctx.fillStyle = color; ctx.textAlign = align; ctx.textBaseline = 'middle';
   let t = String(s);
   if (max) while (t.length > 1 && ctx.measureText(t).width > max) t = t.slice(0, -2) + '…';
   ctx.fillText(t, x, y);
 }
-function rrect(ctx, x, y, w, h, r, fill) { ctx.beginPath(); ctx.roundRect ? ctx.roundRect(x, y, w, h, r) : ctx.rect(x, y, w, h); ctx.fillStyle = fill; ctx.fill(); }
+export function rrect(ctx, x, y, w, h, r, fill) { ctx.beginPath(); ctx.roundRect ? ctx.roundRect(x, y, w, h, r) : ctx.rect(x, y, w, h); ctx.fillStyle = fill; ctx.fill(); }
 function wrap(ctx, s, max) { const out = []; let line = ''; for (const ch of String(s)) { if (ctx.measureText(line + ch).width > max && line) { out.push(line); line = ch; } else line += ch; } if (line) out.push(line); return out; }
 
 function header(ctx, meta, title) {
@@ -150,7 +151,7 @@ function progBar(ctx, y, label, p, sub) {
 /** หัวตารางยาว → 2 บรรทัด (ตัดที่ช่องว่าง ถ้าไม่มีตัดตามตัวอักษร) */
 const SEG = typeof Intl !== 'undefined' && Intl.Segmenter ? new Intl.Segmenter('th', { granularity: 'word' }) : null;
 /** ตัดคำภาษาไทยตามขอบเขตคำ (Intl.Segmenter) — ไม่ตัดกลางคำ */
-const words = (s) => (SEG ? [...SEG.segment(s)].map((x) => x.segment) : String(s).split(/(\s+)/));
+export const words = (s) => (SEG ? [...SEG.segment(s)].map((x) => x.segment) : String(s).split(/(\s+)/));
 function head2(ctx, s, max) {
   font(ctx, 13, 600); if (ctx.measureText(s).width <= max) return [s];
   const w = words(s); let a = '', i = 0;
@@ -287,24 +288,45 @@ const KINDS = {
   } }
 };
 
+/* ---------- ความละเอียดของภาพ (owner 2026-12-18: คมชัดที่สุด) ---------- */
+export async function loadFonts() {
+  try { await Promise.all([400, 500, 600].map((k) => document.fonts.load(`${k} 20px "Google Sans"`, 'ทดสอบ Ab 0123%'))); } catch (e) { /* ใช้ฟอนต์ระบบ */ }
+}
+/** วาดที่ 4 เท่า (มือถือลดลงเท่าที่เครื่องรับได้: iPhone จำกัด ~16.7 ล้านพิกเซล) → { blob, w, h } • สร้างไม่สำเร็จ = ลองขนาดเล็กลง */
+export async function toPNG(w, h, drawFn) {
+  const phone = /iP(hone|ad|od)|Android/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  let s = Math.min(4, Math.sqrt((phone ? 16.7e6 : 48e6) / (w * h)));
+  for (let i = 0; i < 4; i++, s *= 0.75) {
+    const cv = document.createElement('canvas'); cv.width = Math.floor(w * s); cv.height = Math.floor(h * s);
+    const ctx = cv.getContext('2d'); let blob = null;
+    if (ctx) { ctx.scale(s, s); ctx.fillStyle = C.soft; ctx.fillRect(0, 0, w + 1, h + 1); drawFn(ctx); blob = await new Promise((r) => cv.toBlob(r, 'image/png')); }
+    const out = { blob, w: cv.width, h: cv.height }; cv.width = cv.height = 0;   // คืนหน่วยความจำทันที (สำคัญบนมือถือ)
+    if (blob) return out;
+  }
+  throw new Error('สร้างภาพไม่สำเร็จ ลองเลือกเนื้อหาให้น้อยลง');
+}
 async function render(kind, set, meta) {
-  try { await Promise.all([`600 20px "Google Sans"`, `400 16px "Google Sans"`, `600 16px "Google Sans"`].map((f) => document.fonts.load(f, 'ทดสอบ'))); } catch (e) { /* ใช้ฟอนต์ระบบ */ }
-  const probe = document.createElement('canvas').getContext('2d');
-  const H = Math.ceil(KINDS[kind].draw(probe, set, meta));
-  const S = 2, cv = document.createElement('canvas');
-  cv.width = W * S; cv.height = H * S;
-  const ctx = cv.getContext('2d'); ctx.scale(S, S);
-  ctx.fillStyle = '#F5F5F7'; ctx.fillRect(0, 0, W, H);
-  KINDS[kind].draw(ctx, set, meta);
-  return cv;
+  await loadFonts();
+  const H = Math.ceil(KINDS[kind].draw(document.createElement('canvas').getContext('2d'), set, meta));
+  return toPNG(W, H, (ctx) => KINDS[kind].draw(ctx, set, meta));
+}
+/** ปุ่ม คัดลอก/บันทึก/แชร์ ใช้ร่วมกันทุกหน้าต่างส่งออกภาพ (getBlob คืน null = ภาพยังสร้างไม่เสร็จ) */
+export const OUT_BTNS = `<button class="btn" data-dismiss>ปิด</button><button class="btn" id="ri-copy">${icon('file', 16)}คัดลอกภาพ</button><button class="btn" id="ri-save">${icon('download', 16)}บันทึกภาพ</button><button class="btn pri" id="ri-share">${icon('share', 16)}แชร์</button>`;
+export function bindOut(dlg, getBlob, fname, title) {
+  const canShare = !!(navigator.canShare && navigator.canShare({ files: [new File([''], 'a.png', { type: 'image/png' })] }));
+  if (!canShare) { dlg.querySelector('#ri-share').style.display = 'none'; dlg.querySelector('#ri-save').classList.add('pri'); }
+  if (!(navigator.clipboard && window.ClipboardItem)) dlg.querySelector('#ri-copy').style.display = 'none';
+  const ready = (fn) => () => { const b = getBlob(); return b ? fn(b) : toast('กำลังสร้างภาพ รอสักครู่'); };
+  dlg.querySelector('#ri-save').onclick = ready((b) => { const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = fname(); document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); toast('บันทึกภาพแล้ว'); });
+  dlg.querySelector('#ri-share').onclick = ready(async (b) => { try { await navigator.share({ files: [new File([b], fname(), { type: 'image/png' })], title }); } catch (e) { if (e.name !== 'AbortError') toast('แชร์ไม่สำเร็จ — ใช้ "บันทึกภาพ" แทน', 'err'); } });
+  dlg.querySelector('#ri-copy').onclick = ready(async (b) => { try { await navigator.clipboard.write([new ClipboardItem({ 'image/png': b })]); toast('คัดลอกภาพแล้ว — วางในแชตได้เลย'); } catch (e) { toast('คัดลอกไม่ได้ — ใช้ "บันทึกภาพ" แทน', 'err'); } });
 }
 
 /** หน้าต่าง "ส่งออกเป็นภาพ": เลือกแบบ → ดูตัวอย่าง → บันทึก / แชร์ / คัดลอก */
 export function imageDialog(set, meta) {
   const st = { kind: meta.kind && KINDS[meta.kind] ? meta.kind : 'office', mode: MODES[meta.mode] ? meta.mode : 'plan', prog: meta.prog, measure: meta.measure || 'count' };
-  let cv = null, gen = 0;   // gen: กันภาพเก่าที่วาดเสร็จทีหลังมาทับภาพล่าสุด
+  let png = null, gen = 0, url = '';   // gen: กันภาพเก่าที่วาดเสร็จทีหลังมาทับภาพล่าสุด
   const fname = () => `สถานะแผน_ปีงบ${meta.year}_${KINDS[st.kind].l.replace(/[^฀-๿A-Za-z0-9]+/g, '')}.png`;
-  const blobOf = () => new Promise((r) => cv.toBlob(r, 'image/png'));
   const draw = async (dlg) => {
     st.prog = opt(st).prog;
     dlg.innerHTML = `${modalHead('ส่งออกสถานะเป็นภาพ', `ปีงบ ${meta.year}${meta.filter ? ' • ' + meta.filter : ''} • ${set.length} แผน — ใช้ส่งรายงานทาง LINE ได้ทันที`)}
@@ -315,23 +337,18 @@ export function imageDialog(set, meta) {
         ${['bars', 'donut'].includes(st.kind) ? `<div class="seg-ctl" id="ri-meas">${[['count', 'จำนวนแผน'], ['budget', 'งบประมาณ']].map((t) => `<button data-v="${t[0]}" class="${st.measure === t[0] ? 'on' : ''}">${t[1]}</button>`).join('')}</div>` : ''}
       </div>
       <div class="rep-prev" id="ri-prev"><span class="faint">กำลังสร้างภาพ…</span></div>
-      <div class="dlg-foot"><button class="btn" data-dismiss>ปิด</button><button class="btn" id="ri-copy">${icon('file', 16)}คัดลอกภาพ</button><button class="btn" id="ri-save">${icon('download', 16)}บันทึกภาพ</button><button class="btn pri" id="ri-share">${icon('share', 16)}แชร์</button></div>`;
+      <div class="dlg-foot">${OUT_BTNS}</div>`;
     dlg.querySelectorAll('[data-k]').forEach((b) => (b.onclick = () => { st.kind = b.dataset.k; draw(dlg); }));
     dlg.querySelector('#ri-prog').onchange = (e) => { st.prog = e.target.value; draw(dlg); };
     dlg.querySelectorAll('#ri-mode button').forEach((b) => (b.onclick = () => { st.mode = b.dataset.v; st.prog = defaultProg(st.mode); draw(dlg); }));
     dlg.querySelectorAll('#ri-meas button').forEach((b) => (b.onclick = () => { st.measure = b.dataset.v; draw(dlg); }));
-    const canShare = !!(navigator.canShare && navigator.canShare({ files: [new File([''], 'a.png', { type: 'image/png' })] }));
-    if (!canShare) dlg.querySelector('#ri-share').style.display = 'none';
-    if (!(navigator.clipboard && window.ClipboardItem)) dlg.querySelector('#ri-copy').style.display = 'none';
-    dlg.querySelector('#ri-save').onclick = async () => { const a = document.createElement('a'); a.href = URL.createObjectURL(await blobOf()); a.download = fname(); document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); toast('บันทึกภาพแล้ว'); };
-    dlg.querySelector('#ri-share').onclick = async () => { try { await navigator.share({ files: [new File([await blobOf()], fname(), { type: 'image/png' })], title: 'สถานะแผน ปีงบ ' + meta.year }); } catch (e) { if (e.name !== 'AbortError') toast('แชร์ไม่สำเร็จ — ใช้ "บันทึกภาพ" แทน', 'err'); } };
-    dlg.querySelector('#ri-copy').onclick = async () => { try { await navigator.clipboard.write([new ClipboardItem({ 'image/png': blobOf() })]); toast('คัดลอกภาพแล้ว — วางในแชตได้เลย'); } catch (e) { toast('คัดลอกไม่ได้ — ใช้ "บันทึกภาพ" แทน', 'err'); } };
+    png = null; bindOut(dlg, () => png && png.blob, fname, 'สถานะแผน ปีงบ ' + meta.year);
     const o = opt(st), my = ++gen; st.prog = o.prog;
     const c = await render(st.kind, set, { ...meta, ...o, measure: st.measure });
     if (my !== gen) return;
-    cv = c;
+    png = c; if (url) URL.revokeObjectURL(url); url = URL.createObjectURL(c.blob);
     const prev = dlg.querySelector('#ri-prev'); if (!prev) return;
-    prev.innerHTML = ''; const img = new Image(); img.src = cv.toDataURL('image/png'); img.alt = KINDS[st.kind].l; prev.appendChild(img);
+    prev.innerHTML = ''; const img = new Image(); img.src = url; img.alt = KINDS[st.kind].l; prev.appendChild(img);
   };
   modal('', { wide: true, onMount: draw });
 }

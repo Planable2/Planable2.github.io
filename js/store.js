@@ -24,6 +24,18 @@ export const canPrice = () => !isKh() && can('edit_price');
 export const isKhUser = (u) => !!u && !!u.unit && (cfg('Units').find((x) => x.name === u.unit) || {}).kind === 'แขวง';
 export const staff = (all = false) => (S.db.Users || []).filter((u) => u.role !== 'ผู้เยี่ยมชม' && !isKhUser(u) && (all || u.status !== 'locked'));
 /** เวลาที่ดึงราคาจากเว็บส่วนกลางล่าสุด: fuel | asphalt | concrete | cement | steel | pipe */
+/** เขต (สทล.) ที่กำลังดูอยู่ • หลายเขตใช้ระบบเดียว แต่ละเขตเห็นเฉพาะข้อมูลของตัวเอง (2026-12-18) */
+export const region = () => S.meta.region || null;
+export const regions = () => (S.meta.regions || []).filter(Boolean);
+export const regionShort = () => { const r = region(); return (r && (r.short || r.name)) || setting('org_name', 'สทล.2 (แพร่)'); };
+/** ตัวเลือกเขตของผู้ดูแลระบบ (มีมากกว่า 1 เขต) — ใช้คู่กับ bindRgPick ใน api.js */
+export function rgPick(id) {
+  const list = regions();
+  if (!truthy(S.user?.is_admin) || list.length < 2) return '';
+  const cur = (region() || {}).region_id, pend = S.meta.pending || {};
+  const e = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+  return `<select class="rg-pick" id="${id}" title="เขตที่กำลังดู — เปลี่ยนเพื่อดู/จัดการข้อมูลของเขตอื่น" aria-label="เขตที่กำลังดู">${list.map((r) => `<option value="${e(r.region_id)}" ${r.region_id === cur ? 'selected' : ''}>${e(r.short || r.name)}${r.active === false ? ' (ปิด)' : ''}${pend[r.region_id] ? ` • รอยืนยัน ${pend[r.region_id]}` : ''}</option>`).join('')}</select>`;
+}
 export const syncAt = (kind) => ((S.meta.sync || {})[kind] || {}).at || '';
 
 export const units = () => cfg('Units').filter((u) => truthy(u.active) || u.active === '').sort(by('sort'));
