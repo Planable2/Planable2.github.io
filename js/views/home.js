@@ -6,6 +6,7 @@ const firstName = (n) => { const s = String(n || '').trim().replace(/^(นาย
 import { chart } from '../charts.js';
 import { officeHTML, summaryHTML, heatHTML, pendingHTML, imageDialog, uLabel, MODES, progOptions, defaultProg, seriesFor, codeFor, progOf, tally, colsFor } from '../report.js';
 import { modal, modalHead, avatarStack, icon, toast, stamp } from '../ui.js';
+import { planTabs } from './plans.js';
 
 const ui = { year: null, type: 'office', mode: 'plan', measure: 'count', prog: '', unit: 'all', office: 'all', cb: null };
 // จำมุมมองล่าสุดของหน้าแรก (ตาราง/กราฟ • แสดงสถานะแบบไหน • นับจำนวน/งบ • ความก้าวหน้านับจาก)
@@ -14,96 +15,56 @@ try { const v = JSON.parse(localStorage.getItem(VIEW_KEY) || 'null'); if (v) ['t
 const saveView = () => { try { localStorage.setItem(VIEW_KEY, JSON.stringify({ type: ui.type, mode: ui.mode, measure: ui.measure, prog: ui.prog })); } catch (e) {} };
 // มุมมองสถานะแผน: ตาราง (รายงาน) + กราฟ
 const VIEWS_T = [['office', 'ตารางแยกสำนัก'], ['sum', 'ตารางสรุป'], ['heat', 'ตารางสี'], ['pending', 'แผนค้าง']];
-const VIEWS_C = [['stack', 'แท่งแนวนอน'], ['col', 'แท่งแนวตั้ง'], ['donut', 'วงกลม'], ['prog', '% ส่งแล้ว']];
 const cbDefault = () => ({ metric: 'budget', group: 'unit', split: 'year', type: 'col', years: Object.fromEntries(planYears().map((y) => [y, true])), unit: 'all', office: 'all', status: 'all' });
 
-/** Dashboard แผนงาน (เดิมคือหน้าแรก): KPI + รายงานสถานะ (ตาราง/กราฟ) + สร้างกราฟเอง */
+/** ตารางสรุปสถานะ (owner 2026-12-18: หน้าแรกมีกราฟแล้ว → หน้านี้เหลือตาราง) • อยู่เป็นแท็บที่ 2 ของทะเบียนแผน (route dash) • สร้างกราฟเองพับไว้ด้านล่าง */
 export function dashboard(main, arg, app) {
   if (!ui.year || !planYears().includes(ui.year)) ui.year = defaultYear();
   if (!ui.cb) ui.cb = cbDefault();
-  if (!VIEWS_T.concat(VIEWS_C).some((v) => v[0] === ui.type)) ui.type = 'office';
+  if (!VIEWS_T.some((v) => v[0] === ui.type)) ui.type = 'office';
   const years = planYears(), fy = currentFY();
   const all = plans(), yearPlans = all.filter((p) => p.fiscal_year === ui.year);
   const set = yearPlans.filter((p) => (ui.unit === 'all' || p.unit === ui.unit) && (ui.office === 'all' || p.office === ui.office));
-  const ST = statuses(), money_ = ui.measure === 'budget';
-  const sum = (l, f) => l.reduce((a, p) => a + f(p), 0);
-  const grp = (g) => set.filter((p) => p.pg === g);
   if (!progOptions(ui.mode).some((c) => c.k === ui.prog)) ui.prog = defaultProg(ui.mode);
-  const PS = procStatuses(), lastProc = PS[PS.length - 1], inProc = set.filter((p) => p.proc), signed = lastProc ? set.filter((p) => p.status === lastProc.status_code) : [];
-  const late = yearPlans.filter((p) => p.late);
-  const lateBy = {}; late.forEach((p) => (lateBy[p.unit] = (lateBy[p.unit] || 0) + 1));
-
-  const mobile = window.innerWidth <= 860, isTable = VIEWS_T.some((t) => t[0] === ui.type);
+  const PS = procStatuses();
   main.innerHTML = `
+  ${planTabs('dash')}
   <div class="page-head home-head">
-    <div class="t"><h1>Dashboard แผนงาน <span class="h-sub">ปีงบ ${ui.year}</span></h1><span class="muted small">สถานะแผนของทุกแขวงและเขต ดูเป็นตารางหรือกราฟ และสร้างกราฟเปรียบเทียบเองได้</span></div>
+    <div class="t"><h1>ตารางสรุปสถานะ <span class="h-sub">ปีงบ ${ui.year}</span></h1><span class="muted small">นับแผนแยกหน่วยงานและสำนัก ส่งออกเป็นภาพหรือ Excel ไปรายงานต่อได้</span></div>
     <label class="row small muted" style="background:var(--card);border:1px solid var(--line);border-radius:10px;padding:0 4px 0 12px;height:36px">ปีงบประมาณ
       <select id="h-year" class="inp" style="height:28px;width:auto;border:0;border-radius:7px;background:var(--accent-soft);color:var(--accent-ink);font-weight:600">${years.length ? years.map((y) => `<option value="${y}" ${y === ui.year ? 'selected' : ''}>${y}${y === fy ? ' (ปัจจุบัน)' : ''}</option>`).join('') : `<option>${fy}</option>`}</select></label>
-    <button class="btn" id="h-img" title="ส่งออกสถานะเป็นภาพ" aria-label="ส่งออกสถานะเป็นภาพ">${icon('image', 16)}ส่งออกเป็นภาพ</button>
+    <button class="btn" id="h-img" title="ส่งออกตารางเป็นภาพ" aria-label="ส่งออกตารางเป็นภาพ">${icon('image', 16)}ส่งออกเป็นภาพ</button>
     <button class="btn" id="h-export" title="ส่งออก Excel" aria-label="ส่งออก Excel">${icon('download', 16)}ส่งออก Excel</button>
   </div>
   ${ui.year < fy ? `<div class="note grey">ปีงบ ${ui.year} ปิดแล้ว — ดูและส่งออกได้ แก้ไขได้เฉพาะผู้ดูแลระบบ</div>` : ''}
   ${!years.length ? `<div class="empty">ยังไม่มีแผนในทะเบียน — เริ่มจากหน้าทะเบียนแผน (ลงทะเบียน หรือ นำเข้าจาก Excel)</div>` : ''}
-  <section class="kpis">
-    ${kpi('แผนทั้งหมด', set.length, mil(sum(set, (p) => p.budget)) + ' ลบ.', 'var(--card)', 'var(--ink)')}
-    ${kpi('ยังไม่ส่ง', grp('ยังไม่ส่ง').length, mil(sum(grp('ยังไม่ส่ง'), (p) => p.budget)) + ' ลบ.', 'var(--card)', '#6E6E73')}
-    ${kpi('ส่งแล้ว', set.filter((p) => p.sent).length, 'จาก ' + set.length + ' แผน', 'var(--card)', '#0058B0')}
-    ${kpi('ส่งกรมแล้ว', grp('ส่งกรมแล้ว').length + grp('กรมเห็นชอบ').length, mil(sum(grp('ส่งกรมแล้ว').concat(grp('กรมเห็นชอบ')), (p) => p.budget)) + ' ลบ.', 'var(--card)', '#0E7490')}
-    ${kpi('กรมเห็นชอบ', grp('กรมเห็นชอบ').length, mil(sum(grp('กรมเห็นชอบ'), (p) => p.budget)) + ' ลบ.', 'var(--card)', '#1F7A3A')}
-    ${PS.length ? kpi('จัดซื้อจัดจ้าง', inProc.length, (lastProc ? lastProc.name + ' ' + signed.length : '') + ' • ' + mil(sum(signed, (p) => p.budget)) + ' ลบ.', 'var(--card)', '#6E3FA3') : ''}
-  </section>
   <section class="card col" style="gap:12px" id="h-main">
-    <div class="row wrap"><h2 class="grow" style="margin:0">สถานะแผน<span class="muted" style="font-weight:400"> ${esc(ui.unit === 'all' ? 'ทั้งเขต' : uLabel(ui.unit))}${ui.office === 'all' ? '' : ' · ' + esc(ui.office)}</span></h2>
-      <button class="btn sm" id="h-img2">${icon('image', 14)}ส่งออกเป็นภาพ</button></div>
-    ${PS.length ? `<div class="row wrap small"><span class="muted">แสดง</span><div class="seg-ctl" id="h-mode">${Object.entries(MODES).map(([k, l]) => `<button data-v="${k}" class="${ui.mode === k ? 'on' : ''}">${l}</button>`).join('')}</div></div>` : ''}
-    <label class="row small h-views"><span class="muted">มุมมอง</span><select class="inp" id="h-type" style="height:34px;width:auto"><optgroup label="ตาราง">${VIEWS_T.map((t) => `<option value="${t[0]}" ${ui.type === t[0] ? 'selected' : ''}>${t[1]}</option>`).join('')}</optgroup><optgroup label="กราฟ">${VIEWS_C.map((t) => `<option value="${t[0]}" ${ui.type === t[0] ? 'selected' : ''}>กราฟ${t[0] === 'prog' ? ' ' : ''}${t[1]}</option>`).join('')}</optgroup></select></label>
+    <div class="row wrap" style="gap:8px 12px"><div class="seg-ctl" id="h-type" role="tablist">${VIEWS_T.map((t) => `<button data-v="${t[0]}" role="tab" aria-selected="${ui.type === t[0]}" class="${ui.type === t[0] ? 'on' : ''}">${t[1]}</button>`).join('')}</div>
+      ${PS.length ? `<span class="row small" style="gap:6px;margin-left:auto"><span class="muted">สถานะ</span><span class="seg-ctl" id="h-mode">${Object.entries(MODES).map(([k, l]) => `<button data-v="${k}" class="${ui.mode === k ? 'on' : ''}">${l}</button>`).join('')}</span></span>` : ''}</div>
     <div class="row wrap small h-filt">
-      <label class="row muted">หน่วยงาน <select class="inp" id="h-unit" style="height:38px;width:auto"><option value="all">ทั้งเขต</option>${units().map((u) => `<option value="${esc(u.name)}" ${u.name === ui.unit ? 'selected' : ''}>${esc(uLabel(u.name))}</option>`).join('')}</select></label>
-      <label class="row muted">สำนัก <select class="inp" id="h-office" style="height:38px;width:auto"><option value="all">ทุกสำนัก</option>${offices().map((o) => `<option ${o.short === ui.office ? 'selected' : ''}>${esc(o.short)}</option>`).join('')}</select></label>
-      ${isTable || ui.type === 'prog' ? `<label class="row muted right">ความก้าวหน้านับจาก <select class="inp" id="h-prog" style="height:38px;width:auto">${progOptions(ui.mode).map((c) => `<option value="${c.k}" ${c.k === ui.prog ? 'selected' : ''}>${esc(c.l)}</option>`).join('')}</select></label>`
-        : `<div class="seg-ctl right" id="h-measure">${[['count', 'จำนวนแผน'], ['budget', 'งบประมาณ']].map((t) => `<button data-v="${t[0]}" class="${ui.measure === t[0] ? 'on' : ''}">${t[1]}</button>`).join('')}</div>`}
+      <label class="row muted">หน่วยงาน <select class="inp" id="h-unit" style="height:34px;width:auto"><option value="all">ทั้งเขต</option>${units().map((u) => `<option value="${esc(u.name)}" ${u.name === ui.unit ? 'selected' : ''}>${esc(uLabel(u.name))}</option>`).join('')}</select></label>
+      <label class="row muted">สำนัก <select class="inp" id="h-office" style="height:34px;width:auto"><option value="all">ทุกสำนัก</option>${offices().map((o) => `<option ${o.short === ui.office ? 'selected' : ''}>${esc(o.short)}</option>`).join('')}</select></label>
+      <label class="row muted right">ความก้าวหน้านับจาก <select class="inp" id="h-prog" style="height:34px;width:auto">${progOptions(ui.mode).map((c) => `<option value="${c.k}" ${c.k === ui.prog ? 'selected' : ''}>${esc(c.l)}</option>`).join('')}</select></label>
     </div>
     <div id="h-chart"></div>
-    <span class="faint">${isTable ? 'ตัวเลขสะสม: แผนที่ส่งกรมแล้วนับรวมใน "ส่งแผนแล้ว" ด้วย • คลิกแถวหน่วยงานเพื่อดูแยกสำนัก' : 'ชี้/แตะที่กราฟเพื่อดูตัวเลข • คลิกหน่วยงานเพื่อดูกราฟย่อยแยกสำนัก • แผนของเขตนับ "ส่งแล้ว" เมื่อส่งกรม'}</span>
+    <span class="faint">ตัวเลขสะสม: แผนที่ส่งกรมแล้วนับรวมใน "ส่งแผนแล้ว" ด้วย • คลิกแถวหน่วยงานเพื่อดูแยกสำนัก • กราฟสรุปอยู่ที่หน้าแรก</span>
   </section>
-  ${mobile ? `<details class="card" id="h-bd" ${ui.bopen ? 'open' : ''}><summary class="hb-sum"><b>เปรียบเทียบทั้งเขต • สร้างกราฟเอง</b><span class="faint">แตะเพื่อเปิด</span></summary><section class="col" style="gap:14px;margin-top:12px" id="h-builder"></section></details>`
-    : '<section class="card col" style="gap:14px" id="h-builder"></section>'}`;
-  if ($('#h-bd')) $('#h-bd').ontoggle = () => (ui.bopen = $('#h-bd').open);
+  <details class="card" id="h-bd" ${ui.bopen ? 'open' : ''}><summary class="hb-sum"><b>สร้างกราฟเปรียบเทียบเอง</b><span class="faint">เปรียบเทียบข้ามปีงบ หน่วยงาน สำนัก • แตะเพื่อเปิด</span></summary><section class="col" style="gap:14px;margin-top:12px" id="h-builder"></section></details>`;
+  $('#h-bd').ontoggle = () => { ui.bopen = $('#h-bd').open; if (ui.bopen && !$('#h-builder').childElementCount) builder($('#h-builder'), all, app); };
+  if (ui.bopen) builder($('#h-builder'), all, app);
 
-  // ----- กราฟหลัก -----
-  const byUnit = ui.unit === 'all';
-  const keys = byUnit ? units().map((u) => u.name) : offices().map((o) => o.short);
-  const SR = seriesFor(ui.mode);
-  const cats = keys.map((k) => {
-    const l = set.filter((p) => (byUnit ? p.unit === k : p.office === k));
-    if (!l.length) return null;
-    const vals = SR.map((s) => { const x = l.filter((p) => codeFor(p, ui.mode) === s.code); return money_ ? sum(x, (p) => p.budget) / 1e6 : x.length; });
-    const pr = progOf(l, ui);
-    return { key: k, label: byUnit ? uLabel(k) : k, values: ui.type === 'prog' ? [(pr.v / l.length) * 100] : vals, sub: pr.v + '/' + l.length + ' แผน',
-      tips: ui.type === 'prog' ? [pr.label + ' ' + pr.v + ' จาก ' + l.length + ' แผน'] : SR.map((s) => { const x = l.filter((p) => codeFor(p, ui.mode) === s.code); return `${x.length} แผน • ${mil(sum(x, (p) => p.budget))} ลบ.`; }) };
-  }).filter(Boolean);
-  const type = ui.type === 'stack' ? 'hbar' : ui.type;
-  if (isTable) $('#h-chart').innerHTML = (ui.type === 'office' ? officeHTML : ui.type === 'sum' ? summaryHTML : ui.type === 'heat' ? heatHTML : pendingHTML)(set, ui);
-  else if (ui.type === 'donut') {
-    const dcats = SR.map((s) => { const x = set.filter((p) => codeFor(p, ui.mode) === s.code); return { key: s.code, label: s.name, color: s.color, values: [money_ ? sum(x, (p) => p.budget) / 1e6 : x.length] }; }).filter((c) => c.values[0] > 0);
-    $('#h-chart').innerHTML = chart({ cats: dcats, series: [{ label: '', color: '' }], type: 'donut', fmt: (v) => (money_ ? v.toFixed(1) : String(Math.round(v))), unit: money_ ? 'ลบ.' : 'แผน' });
-  } else {
-    $('#h-chart').innerHTML = chart({ cats, series: ui.type === 'prog' ? [{ label: '% ' + progOf([], ui).label, color: '#0071E3' }] : SR.map((s) => ({ label: s.name, color: s.color })), type, unit: ui.type === 'prog' ? '%' : money_ ? 'ลบ.' : 'แผน', fmt: (v) => (money_ ? v.toFixed(1) : String(Math.round(v))), onCat: byUnit });
-  }
+  $('#h-chart').innerHTML = (ui.type === 'office' ? officeHTML : ui.type === 'sum' ? summaryHTML : ui.type === 'heat' ? heatHTML : pendingHTML)(set, ui);
   on(main, '#h-chart [data-cat]', 'click', (e, el) => drill(el.dataset.cat, yearPlans));
 
-  builder($('#h-builder'), all, app);
-
-  $('#h-year').onchange = (e) => { ui.year = Number(e.target.value); dashboard(main, arg, app); };
-  $('#h-unit').onchange = (e) => { ui.unit = e.target.value; dashboard(main, arg, app); };
-  $('#h-office').onchange = (e) => { ui.office = e.target.value; dashboard(main, arg, app); };
-  $('#h-type').onchange = (e) => { ui.type = e.target.value; saveView(); dashboard(main, arg, app); };
-  on(main, '#h-measure button', 'click', (e, b) => { ui.measure = b.dataset.v; saveView(); dashboard(main, arg, app); });
-  on(main, '#h-mode button', 'click', (e, b) => { ui.mode = b.dataset.v; ui.prog = defaultProg(ui.mode); saveView(); dashboard(main, arg, app); });
-  if ($('#h-prog')) $('#h-prog').onchange = (e) => { ui.prog = e.target.value; saveView(); dashboard(main, arg, app); };
+  const re = () => dashboard(main, arg, app);
+  $('#h-year').onchange = (e) => { ui.year = Number(e.target.value); re(); };
+  $('#h-unit').onchange = (e) => { ui.unit = e.target.value; re(); };
+  $('#h-office').onchange = (e) => { ui.office = e.target.value; re(); };
+  on(main, '#h-type button', 'click', (e, b) => { ui.type = b.dataset.v; saveView(); re(); });
+  on(main, '#h-mode button', 'click', (e, b) => { ui.mode = b.dataset.v; ui.prog = defaultProg(ui.mode); saveView(); re(); });
+  $('#h-prog').onchange = (e) => { ui.prog = e.target.value; saveView(); re(); };
   $('#h-export').onclick = () => exportYear(yearPlans);
-  const img = () => imageDialog(set, { year: ui.year, filter: [ui.unit === 'all' ? '' : uLabel(ui.unit), ui.office === 'all' ? '' : ui.office].filter(Boolean).join(' • '), kind: { sum: 'summary', heat: 'heat', stack: 'bars', col: 'bars', donut: 'donut', prog: 'brief' }[ui.type] || 'office', mode: ui.mode, prog: ui.prog, measure: ui.measure });
-  $('#h-img').onclick = img; $('#h-img2').onclick = img;
+  $('#h-img').onclick = () => imageDialog(set, { year: ui.year, filter: [ui.unit === 'all' ? '' : uLabel(ui.unit), ui.office === 'all' ? '' : ui.office].filter(Boolean).join(' • '), kind: { sum: 'summary', heat: 'heat' }[ui.type] || 'office', mode: ui.mode, prog: ui.prog, measure: ui.measure });
 }
 
 /** การ์ดส่วนตัวบนหน้าแรก: แผนเลยกำหนด • งานสั่งการ • ประชุม • ราคาน้ำมัน (สมาชิกแขวง = แผนของแขวงตัวเอง) */
@@ -224,13 +185,13 @@ export function view(main, arg, app) {
       <label class="hx-eye">แผนงานปีงบประมาณ <select id="hx-year" aria-label="ปีงบประมาณ">${years.length ? years.map((y) => `<option value="${y}" ${y === ui.year ? 'selected' : ''}>${y}${y === fy ? ' (ปัจจุบัน)' : ''}</option>`).join('') : `<option>${fy}</option>`}</select></label>
       <h1 class="hx-title">ภาพรวมแผนงาน <span class="hx-big">${n}</span> <span class="hx-unit-t">แผน</span></h1>
       <p class="hx-lead">งบประมาณรวม ${mil(sum(yearPlans))} ล้านบาท · ส่งกรมแล้ว ${pctOf(t.dept || 0, n)}%${PS.length ? ` · ${esc(PS[PS.length - 1].name)}แล้ว ${pctOf(yearPlans.filter((p) => p.status === PS[PS.length - 1].status_code).length, yearPlans.filter((p) => p.pg === 'กรมเห็นชอบ').length)}% ของแผนที่เห็นชอบ` : ''}${ui.year < fy ? ' · ปีงบนี้ปิดแล้ว' : ''}</p>
-      <div class="row wrap" style="gap:8px"><a class="btn pri" href="#/dash">${icon('chart', 16)}เปิด Dashboard</a>${isGuest() ? '' : `<a class="btn" href="#/plans">${icon('list', 16)}ทะเบียนแผน</a>`}</div>
+      <div class="row wrap" style="gap:8px"><a class="btn pri" href="#/dash">${icon('chart', 16)}ตารางสรุปสถานะ</a>${isGuest() ? '' : `<a class="btn" href="#/plans">${icon('list', 16)}ทะเบียนแผน</a>`}</div>
     </div>
   </section>
   ${!years.length ? `<div class="empty">ยังไม่มีแผนในทะเบียน — เริ่มจากหน้าทะเบียนแผน (ลงทะเบียน หรือ นำเข้าจาก Excel)</div>` : `
   <div class="hx-sets${PS.length ? '' : ' one'}"><section class="card hx-set" id="hs-plan"></section>${PS.length ? '<section class="card hx-set" id="hs-proc"></section>' : ''}</div>
   <section class="col" style="gap:10px">
-    <div class="row wrap"><h2 class="grow">ความก้าวหน้ารายหน่วยงาน</h2><span class="faint small">ตัวเลขใหญ่ = % ส่งกรมแล้ว • แตะเพื่อดูใน Dashboard</span></div>
+    <div class="row wrap"><h2 class="grow">ความก้าวหน้ารายหน่วยงาน</h2><span class="faint small">ตัวเลขใหญ่ = % ส่งกรมแล้ว • แตะเพื่อดูตารางสรุปของหน่วยงานนั้น</span></div>
     <div class="hx-units">${us.map((u) => { const l = yearPlans.filter((p) => p.unit === u.name), tu = tally(l, colsFor('plan')), lt = l.filter((p) => p.late).length, fx = l.filter((p) => p.st && truthy(p.st.need_reason)).length;
       return `<button class="card hx-unit" data-unit="${esc(u.name)}"><span class="muted small">${esc(uLabel(u.name))}</span><b class="hx-pct">${pctOf(tu.dept, tu.n)}<small>%</small></b>${bar(l)}<span class="faint">${tu.n} แผน · ${mil(sum(l))} ลบ.</span>${PS.length && tu.ok ? `<span class="small hx-uproc" data-tip="${esc('จัดซื้อจัดจ้าง ' + uLabel(u.name) + '|' + PS.map((s) => s.name + ' ' + l.filter((p) => p.status === s.status_code).length).join(' • ') + ' • รอเริ่ม ' + l.filter((p) => p.pg === 'กรมเห็นชอบ' && !p.proc).length)}"><i style="background:${esc(PS[PS.length - 1].color)}"></i>${esc(PS[PS.length - 1].name)} <b>${l.filter((p) => p.status === PS[PS.length - 1].status_code).length}/${tu.ok}</b></span>` : ''}${lt || fx ? `<span class="row wrap" style="gap:4px">${lt ? `<span class="tag red">เลยกำหนด ${lt}</span>` : ''}${fx ? `<span class="tag gold">แก้ไข ${fx}</span>` : ''}</span>` : ''}</button>`; }).join('')}</div>
   </section>

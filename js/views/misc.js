@@ -11,7 +11,7 @@ export function more(main, arg, app) {
   if (isKh()) {   // สมาชิกแขวง: เมนูหลักอยู่ที่แถบล่างครบแล้ว
     main.innerHTML = `${head}
     <section class="card flush morelist">
-      <a href="#/dash"><span class="ic">${icon('chart')}</span><span class="grow"><b>Dashboard แผนงาน</b><br><span class="faint">สถานะแผนทุกหน่วยงาน • ตาราง/กราฟ</span></span>${icon('chev', 16)}</a>
+      <a href="#/dash"><span class="ic">${icon('chart')}</span><span class="grow"><b>ตารางสรุปสถานะ</b><br><span class="faint">นับแผนแยกหน่วยงาน/สำนัก • ส่งออกเป็นภาพ</span></span>${icon('chev', 16)}</a>
       <a href="#/prices/fuel"><span class="ic">${icon('fuel')}</span><span class="grow"><b>ราคาน้ำมัน</b><br><span class="faint">ราคารายจังหวัด • กราฟแนวโน้ม</span></span>${icon('chev', 16)}</a>
       <a href="#/profile"><span class="ic">${icon('users')}</span><span class="grow"><b>โปรไฟล์ของฉัน</b><br><span class="faint">ข้อมูลติดต่อ • เปลี่ยนรหัสผ่าน • เชื่อม LINE</span></span>${icon('chev', 16)}</a>
     </section>
@@ -22,7 +22,7 @@ export function more(main, arg, app) {
   }
   main.innerHTML = `${head}
   <section class="card flush morelist">
-    <a href="#/dash"><span class="ic">${icon('chart')}</span><span class="grow"><b>Dashboard แผนงาน</b><br><span class="faint">สถานะแผนทุกหน่วยงาน • ตาราง/กราฟ • ส่งออกเป็นภาพ</span></span>${icon('chev', 16)}</a>
+    <a href="#/dash"><span class="ic">${icon('chart')}</span><span class="grow"><b>ตารางสรุปสถานะ</b><br><span class="faint">นับแผนแยกหน่วยงาน/สำนัก • ส่งออกเป็นภาพหรือ Excel</span></span>${icon('chev', 16)}</a>
     <a href="#/plans"><span class="ic">${icon('list')}</span><span class="grow"><b>ทะเบียนแผน</b><br><span class="faint">แผนที่ได้รับงบ • สถานะแขวง/เขต • นำเข้าไฟล์ พ.ร.บ.</span></span>${icon('chev', 16)}</a>
     <a href="#/check"><span class="ic">${icon('calc')}</span><span class="grow"><b>ตรวจแผน</b><br><span class="faint">คำนวณ Factor F • ค่าดำเนินการและค่าเสื่อมราคา • ค่าขนส่ง • เทียบแหล่งวัสดุ</span></span>${icon('chev', 16)}</a>
     <a href="#/orders"><span class="ic">${icon('task')}</span><span class="grow"><b>งานสั่งการ</b><br><span class="faint">งานที่ได้รับมอบหมาย${mo ? ' • ค้าง ' + mo + ' งาน' : ''}</span></span>${mo ? `<span class="badge">${mo}</span>` : ''}${icon('chev', 16)}</a>

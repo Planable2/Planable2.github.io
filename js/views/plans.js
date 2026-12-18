@@ -1,10 +1,13 @@
 // ===== ทะเบียนแผน: แยกปีงบ › หน่วยงาน, ลงทะเบียน/แก้ไข, นำเข้า Excel, รายละเอียด + อัปเดตสถานะ =====
-import { S, plans, planYears, defaultYear, units, offices, statuses, statusOf, unitOf, userOf, can, isAdmin, isKh, myUnit, staff, currentFY, cfg, KHWAENG_STAGES, canEditUnit, editableUnits, canAddPlan, planStatuses, procStatuses, approvedStatus, isProcStatus } from '../store.js';
+import { S, plans, planYears, defaultYear, units, offices, statuses, statusOf, unitOf, userOf, can, isAdmin, isGuest, isKh, myUnit, staff, currentFY, cfg, KHWAENG_STAGES, canEditUnit, editableUnits, canAddPlan, planStatuses, procStatuses, approvedStatus, isProcStatus } from '../store.js';
 import { call } from '../api.js';
 import { esc, $, $$, on, money, mil, num, kmText, kmParse, thDate, thDateTime, debounce, loadXLSX } from '../util.js';
 import { modal, modalHead, closeModal, toast, busy, avatar, statusPill, icon, empty } from '../ui.js';
 
 const ui = { year: null, q: '', unit: 'all', office: 'all', status: 'all', kw: 'all', kh: 'all', pr: 'all', open: {} };
+
+/** แท็บบนหัวหน้า ทะเบียนแผน | ตารางสรุปสถานะ (route dash, owner 2026-12-18) • ผู้เยี่ยมชมไม่มีทะเบียนแผน จึงไม่แสดงแท็บ */
+export const planTabs = (cur) => (isGuest() ? '' : `<div class="seg-ctl plan-tabs" role="tablist">${[['plans', 'ทะเบียนแผน'], ['dash', 'ตารางสรุปสถานะ']].map(([k, l]) => `<a href="#/${k}" role="tab" aria-selected="${k === cur}" class="${k === cur ? 'on' : ''}">${l}</a>`).join('')}</div>`);
 
 export function view(main, arg, app) {
   main._app = app;
@@ -13,6 +16,7 @@ export function view(main, arg, app) {
   if (isKh() && !ui.khInit) { ui.khInit = true; ui.unit = myUnit(); }   // สมาชิกแขวง: เปิดครั้งแรกแสดงแผนของแขวงตัวเอง (เปลี่ยนดูแขวงอื่นได้)
   const years = planYears(), fy = currentFY();
   main.innerHTML = `
+  ${planTabs('plans')}
   <div class="page-head">
     <div class="t"><h1>ทะเบียนแผนงาน</h1><span class="muted small">แผนงานที่ได้รับงบประมาณแล้ว ของทุกแขวงในสังกัด</span></div>
     <label class="row small muted" style="background:var(--card);border:1px solid var(--line);border-radius:10px;padding:0 4px 0 12px;height:36px">ปีงบ
