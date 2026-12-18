@@ -756,3 +756,43 @@ h1 .h-sub { font-weight: 400; color: var(--muted); margin-left: 4px; }
   .hx-frow { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "n b" "t t" "w w"; row-gap: 3px; column-gap: 8px; }
   .hx-fname { grid-area: n; } .hx-frow b { grid-area: b; font-size: 16px; } .hx-ftrack { grid-area: t; height: 10px; } .hx-fnow { grid-area: w; }
 }
+/* ===== หน้าแรก 2 ชุด: สถานะแผน | การจัดซื้อจัดจ้าง (2026-12-18) ===== */
+.hx-hero { grid-template-columns: 1fr; padding: 24px 28px; }
+.hx-unit-t { font-size: 22px; font-weight: 500; color: var(--muted); }
+.hx-sets { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; align-items: stretch; }
+.hx-sets.one { grid-template-columns: 1fr; }
+.hx-set { display: flex; flex-direction: column; gap: 12px; padding: 18px 20px; min-width: 0; }
+.hx-set-head { display: flex; align-items: flex-start; gap: 10px; flex-wrap: wrap; }
+.hx-set-kpi { display: flex; align-items: center; gap: 12px; }
+.hx-set-kpi .hx-big { font-size: 52px; }
+.hx-set-ctl { gap: 8px 12px; justify-content: space-between; }
+.hx-set-ctl select { height: 32px; width: auto; max-width: 190px; }
+.hx-set-chart { display: flex; flex-direction: column; gap: 8px; flex: 1; justify-content: center; }
+.hx-set-empty { padding: 40px 0; text-align: center; }
+.hx-donutbox { display: flex; align-items: center; gap: 20px; }
+.hx-donut, .hx-donutbox .hx-rings { width: 200px; height: 200px; flex-shrink: 0; animation: hx-pop .6s cubic-bezier(.2, .8, .2, 1) both; }
+@keyframes hx-pop { from { opacity: 0; transform: rotate(-30deg) scale(.92); } to { opacity: 1; transform: none; } }
+.hx-donut circle[data-tip] { transition: opacity .2s; cursor: default; }
+.hx-dc { font-family: var(--head); font-size: 30px; font-weight: 600; fill: var(--ink); }
+.hx-ds { font-size: 13px; fill: var(--muted); }
+.hx-dleg { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; flex: 1; min-width: 0; }
+.hx-dleg li { display: flex; align-items: baseline; gap: 8px; font-size: 13.5px; padding: 3px 6px; border-radius: 8px; cursor: default; }
+.hx-dleg li[data-pick] { cursor: pointer; } .hx-dleg li[data-pick]:hover { background: var(--soft); }
+.hx-dleg li.off { opacity: .55; }
+.hx-dleg li i { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; align-self: center; }
+.hx-dleg li .grow { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hx-dleg b { font-family: var(--head); font-size: 16px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.hx-dleg .faint { min-width: 36px; text-align: right; }
+.hx-cbars { display: flex; flex-direction: column; gap: 6px; }
+.hx-cbar { display: grid; grid-template-columns: 130px minmax(0, 1fr) 92px; align-items: center; gap: 10px; padding: 5px 6px; border: 0; border-radius: 8px; background: none; font: inherit; color: var(--ink); text-align: left; cursor: pointer; opacity: .6; }
+.hx-cbar.on { opacity: 1; background: var(--soft); } .hx-cbar:hover { opacity: 1; }
+.hx-cbar b { font-family: var(--head); font-size: 16px; font-weight: 600; text-align: right; }
+.hx-cbar b small { font-size: 12px; font-weight: 500; color: var(--muted); }
+.hx-rings circle[data-pick] { cursor: pointer; }
+@media (prefers-reduced-motion: reduce) { .hx-donut, .hx-donutbox .hx-rings { animation: none; } }
+@media (max-width: 1000px) { .hx-sets { grid-template-columns: 1fr; } }
+@media (max-width: 860px) {
+  .hx-set { padding: 16px; } .hx-set-kpi .hx-big { font-size: 42px; } .hx-unit-t { font-size: 18px; }
+  .hx-donutbox { flex-direction: column; align-items: stretch; gap: 12px; } .hx-donut, .hx-donutbox .hx-rings { width: 180px; height: 180px; align-self: center; }
+  .hx-cbar { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "n b" "t t"; row-gap: 4px; } .hx-cbar .hx-fname { grid-area: n; } .hx-cbar b { grid-area: b; } .hx-cbar .hx-ftrack { grid-area: t; height: 10px; }
+}
