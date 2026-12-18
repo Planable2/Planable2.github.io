@@ -796,3 +796,6 @@ h1 .h-sub { font-weight: 400; color: var(--muted); margin-left: 4px; }
   .hx-donutbox { flex-direction: column; align-items: stretch; gap: 12px; } .hx-donut, .hx-donutbox .hx-rings { width: 180px; height: 180px; align-self: center; }
   .hx-cbar { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "n b" "t t"; row-gap: 4px; } .hx-cbar .hx-fname { grid-area: n; } .hx-cbar b { grid-area: b; } .hx-cbar .hx-ftrack { grid-area: t; height: 10px; }
 }
+/* tabs: plan register | summary tables */
+.plan-tabs { align-self: flex-start; margin-bottom: 2px; }
+.plan-tabs a { text-decoration: none; }
