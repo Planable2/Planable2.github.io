@@ -147,6 +147,26 @@ function rings(items) {
   }).join('')}</svg>`;
 }
 
+/** ส่วนการจัดซื้อจัดจ้าง (owner 2026-12-18): นับจากแผนที่กรมเห็นชอบแล้ว • แถบสะสม = ถึงขั้นนี้แล้ว (รวมขั้นถัดไป) • ตัวเลขเล็ก = อยู่ที่ขั้นนี้ตอนนี้ */
+function procSection(yearPlans, PS) {
+  const sum = (l) => l.reduce((a, p) => a + p.budget, 0);
+  const ok = yearPlans.filter((p) => p.pg === 'กรมเห็นชอบ'), N = ok.length;
+  const tp = tally(yearPlans, colsFor('proc')), stages = colsFor('proc').filter((c) => c.k.indexOf('p_') === 0);
+  const last = PS[PS.length - 1], signed = ok.filter((p) => p.status === last.status_code), wait = ok.filter((p) => !p.proc);
+  const pc = pctOf(signed.length, N);
+  return `<section class="card hx-pc">
+    <div class="hx-pc-head">
+      <div class="col" style="gap:4px"><span class="muted small">การจัดซื้อจัดจ้าง · นับจากแผนที่กรมเห็นชอบแล้ว ${N} แผน</span>
+        <h2 class="hx-pc-title">${esc(last.name)}แล้ว <span class="hx-big hx-big2">${pc}%</span></h2>
+        <span class="muted">${signed.length} จาก ${N} แผน · ${mil(sum(signed))} จาก ${mil(sum(ok))} ล้านบาท</span></div>
+      <div class="hx-pc-wait"><b>${wait.length}</b><span class="small muted">เห็นชอบแล้ว<br>รอเริ่มจัดซื้อ</span></div>
+    </div>
+    ${N ? `<div class="hx-funnel">${stages.map((c, i) => { const reach = tp[c.k] || 0, s = PS[i], now = ok.filter((p) => p.status === s.status_code);
+      return `<div class="hx-frow" data-tip="${esc(c.l + '|ถึงขั้นนี้แล้ว ' + reach + ' จาก ' + N + ' แผน (' + pctOf(reach, N) + '%) • อยู่ขั้นนี้ตอนนี้ ' + now.length + ' แผน • ' + mil(sum(now)) + ' ลบ.')}"><span class="small hx-fname"><i style="background:${esc(c.color || s.color)}"></i>${esc(c.l)}</span><span class="hx-ftrack"><i style="width:${Math.max(reach ? 1.5 : 0, (reach / N) * 100).toFixed(1)}%;background:${esc(c.color || s.color)};animation-delay:${i * 70}ms"></i></span><b class="num">${reach}<small> · ${pctOf(reach, N)}%</small></b><span class="faint small hx-fnow">อยู่ขั้นนี้ ${now.length}</span></div>`; }).join('')}</div>
+    <span class="faint small">แถบ = จำนวนแผนที่ผ่านถึงขั้นนั้นแล้ว (นับรวมแผนที่ไปขั้นถัดไปแล้ว) • "อยู่ขั้นนี้" = สถานะล่าสุดของแผน</span>` : '<span class="faint">ยังไม่มีแผนที่กรมเห็นชอบในปีงบนี้</span>'}
+  </section>`;
+}
+
 export function view(main, arg, app) {
   if (!ui.year || !planYears().includes(ui.year)) ui.year = defaultYear();
   const years = planYears(), fy = currentFY();
@@ -181,12 +201,12 @@ export function view(main, arg, app) {
     <div class="row wrap"><h2 class="grow">แผนอยู่ขั้นไหนแล้ว</h2><span class="faint small">นับตามสถานะล่าสุดของแต่ละแผน</span></div>
     <div class="hx-stack">${groups.filter((g) => g.n).map((g, i) => `<i style="flex:${g.n};background:${esc(g.color)};animation-delay:${i * 90}ms" data-tip="${esc(g.g + '|' + g.n + ' แผน • ' + mil(g.b) + ' ลบ.')}"></i>`).join('')}</div>
     <div class="hx-steps">${groups.map((g) => `<div><span class="row" style="gap:6px"><i style="background:${esc(g.color)}"></i><span class="muted small">${esc(g.g)}</span></span><b>${g.n}</b><span class="faint">${mil(g.b)} ลบ. · ${pctOf(g.n, n)}%</span></div>`).join('')}</div>
-    ${PS.length && procCounts.some((x) => x.n) ? `<div class="row wrap small hx-proc"><span class="muted">ขั้นจัดซื้อจัดจ้าง</span>${procCounts.map((x) => `<span class="chip" style="cursor:default"><i style="width:8px;height:8px;border-radius:50%;background:${esc(x.s.color)}"></i>${esc(x.s.name)} <b>${x.n}</b></span>`).join('')}</div>` : ''}
   </section>
+  ${PS.length ? procSection(yearPlans, PS) : ''}
   <section class="col" style="gap:10px">
     <div class="row wrap"><h2 class="grow">ความก้าวหน้ารายหน่วยงาน</h2><span class="faint small">ตัวเลขใหญ่ = % ส่งกรมแล้ว • แตะเพื่อดูใน Dashboard</span></div>
     <div class="hx-units">${us.map((u) => { const l = yearPlans.filter((p) => p.unit === u.name), tu = tally(l, colsFor('plan')), lt = l.filter((p) => p.late).length, fx = l.filter((p) => p.st && truthy(p.st.need_reason)).length;
-      return `<button class="card hx-unit" data-unit="${esc(u.name)}"><span class="muted small">${esc(uLabel(u.name))}</span><b class="hx-pct">${pctOf(tu.dept, tu.n)}<small>%</small></b>${bar(l)}<span class="faint">${tu.n} แผน · ${mil(sum(l))} ลบ.</span>${lt || fx ? `<span class="row wrap" style="gap:4px">${lt ? `<span class="tag red">เลยกำหนด ${lt}</span>` : ''}${fx ? `<span class="tag gold">แก้ไข ${fx}</span>` : ''}</span>` : ''}</button>`; }).join('')}</div>
+      return `<button class="card hx-unit" data-unit="${esc(u.name)}"><span class="muted small">${esc(uLabel(u.name))}</span><b class="hx-pct">${pctOf(tu.dept, tu.n)}<small>%</small></b>${bar(l)}<span class="faint">${tu.n} แผน · ${mil(sum(l))} ลบ.</span>${PS.length && tu.ok ? `<span class="small hx-uproc" data-tip="${esc('จัดซื้อจัดจ้าง ' + uLabel(u.name) + '|' + PS.map((s) => s.name + ' ' + l.filter((p) => p.status === s.status_code).length).join(' • ') + ' • รอเริ่ม ' + l.filter((p) => p.pg === 'กรมเห็นชอบ' && !p.proc).length)}"><i style="background:${esc(PS[PS.length - 1].color)}"></i>${esc(PS[PS.length - 1].name)} <b>${l.filter((p) => p.status === PS[PS.length - 1].status_code).length}/${tu.ok}</b></span>` : ''}${lt || fx ? `<span class="row wrap" style="gap:4px">${lt ? `<span class="tag red">เลยกำหนด ${lt}</span>` : ''}${fx ? `<span class="tag gold">แก้ไข ${fx}</span>` : ''}</span>` : ''}</button>`; }).join('')}</div>
   </section>
   <div class="hx-two">
     <section class="card col" style="gap:10px"><div class="row"><h2 class="grow">งบประมาณแยกสำนัก</h2><span class="faint small">ล้านบาท</span></div>
@@ -197,6 +217,7 @@ export function view(main, arg, app) {
         <a href="${isGuest() ? '#/dash' : '#/plans'}" data-tip="${esc('เลยกำหนดรอบส่ง|' + (uniqUnits(lateL) || 'ไม่มี'))}"><b style="color:var(--red)">${lateL.length}</b><span class="small muted">เลยกำหนดรอบส่ง</span></a>
         <a href="${isGuest() ? '#/dash' : '#/plans'}"><b style="color:#B25E00">${fixL.length}</b><span class="small muted">ถูกส่งกลับแก้ไข</span></a>
         <a href="${isGuest() ? '#/dash' : '#/plans'}"><b>${groups[0].n}</b><span class="small muted">ยังไม่ส่ง</span></a>
+        ${PS.length ? `<a href="${isGuest() ? '#/dash' : '#/plans'}"><b style="color:#6E3FA3">${yearPlans.filter((p) => p.pg === 'กรมเห็นชอบ' && !p.proc).length}</b><span class="small muted">เห็นชอบแล้ว รอเริ่มจัดซื้อ</span></a>` : ''}
       </div>
       ${fixL.length && !isGuest() ? fixL.slice(0, 4).map((p) => `<a class="hx-fix" href="#/plan/${esc(p.plan_id)}"><span class="grow ell"><b class="small">${esc(p.work_name || p.id_code || p.plan_id)}</b><br><span class="faint">${esc(uLabel(p.unit))} · ${esc(p.office)}</span></span><span class="tag gold">รอบ ${p.rounds}</span></a>`).join('') : `<span class="faint small">${fixL.length ? '' : 'ไม่มีแผนที่ถูกส่งกลับแก้ไขในตอนนี้'}</span>`}
     </section>
