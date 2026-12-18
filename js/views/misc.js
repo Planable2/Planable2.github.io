@@ -1,6 +1,6 @@
 // ===== เมนูเพิ่มเติม (มือถือ) + ราคาน้ำมัน =====
-import { S, isAdmin, isKh, pendingUsers, setting, myOpenOrders, syncAt } from '../store.js';
-import { DEMO, call } from '../api.js';
+import { S, isAdmin, isKh, pendingUsers, setting, myOpenOrders, syncAt, rgPick } from '../store.js';
+import { DEMO, call, bindRgPick } from '../api.js';
 import { CONFIG } from '../config.js';
 import { esc, $, on, thDate, uniq, iso, today, toDate, by } from '../util.js';
 import { avatar, icon, empty, stamp } from '../ui.js';
@@ -20,7 +20,9 @@ export function more(main, arg, app) {
     $('#mo-out').onclick = () => app.logout();
     return;
   }
+  const rp = rgPick('mo-rg');
   main.innerHTML = `${head}
+  ${rp ? `<label class="card row" style="gap:10px"><b class="grow">เขตที่กำลังดู</b>${rp}</label>` : ''}
   <section class="card flush morelist">
     <a href="#/dash"><span class="ic">${icon('chart')}</span><span class="grow"><b>ตารางสรุปสถานะ</b><br><span class="faint">นับแผนแยกหน่วยงาน/สำนัก • ส่งออกเป็นภาพหรือ Excel</span></span>${icon('chev', 16)}</a>
     <a href="#/plans"><span class="ic">${icon('list')}</span><span class="grow"><b>ทะเบียนแผน</b><br><span class="faint">แผนที่ได้รับงบ • สถานะแขวง/เขต • นำเข้าไฟล์ พ.ร.บ.</span></span>${icon('chev', 16)}</a>
@@ -32,6 +34,7 @@ export function more(main, arg, app) {
   <button class="btn danger block" id="mo-out">${icon('out', 16)}ออกจากระบบ</button>
   <p class="faint center">${esc(CONFIG.APP_NAME)}${DEMO ? ' • โหมดสาธิต' : ''} • ติดตั้งเป็นแอปได้จากเมนูเบราว์เซอร์ "เพิ่มลงหน้าจอหลัก"</p>`;
   $('#mo-out').onclick = () => app.logout();
+  bindRgPick($('#mo-rg'));
 }
 
 

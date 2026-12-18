@@ -112,13 +112,24 @@ function registerView(root, idToken, res, onDone) {
     <p class="muted" style="margin:0">สวัสดี ${esc(res.lineName || '')} — เลือกชื่อของคุณจากรายชื่อที่ผู้ดูแลระบบเพิ่มไว้</p>
     <div class="note grey small">มีชื่อผู้ใช้/รหัสผ่านอยู่แล้ว? ไม่ต้องลงทะเบียนใหม่ — เข้าด้วยชื่อผู้ใช้ แล้วกด "เชื่อมบัญชี LINE" ที่หน้าโปรไฟล์</div>
     <button class="btn soft block" id="r-kh">ไม่มีชื่อในรายการ? ฉันเป็นเจ้าหน้าที่แขวง → สมัครสมาชิกแขวง</button>
-    <div class="col" id="cands" style="gap:6px">${res.candidates.length ? res.candidates.map((c) => `<button class="person" data-u="${esc(c.user_id)}" style="border:1.5px solid var(--line)"><span class="grow"><b>${esc(c.full_name)}</b><br><span class="faint">${esc(c.position)} • ${esc(c.role)}</span></span></button>`).join('') : '<div class="empty">ไม่มีรายชื่อว่าง — แจ้งผู้ดูแลระบบให้เพิ่มชื่อของคุณก่อน</div>'}</div>
+    ${(res.regions || []).length > 1 ? `<label class="f">เขตที่สังกัด<select class="inp" id="r-rg"><option value="">— เลือกเขต —</option>${res.regions.map((r) => `<option value="${esc(r.region_id)}">${esc(r.name)}</option>`).join('')}</select></label>` : ''}
+    <div class="col" id="cands" style="gap:6px"></div>
     <label class="f">ตั้งชื่อผู้ใช้ (ใช้บนคอมพิวเตอร์)<input class="inp" id="r-u" placeholder="ภาษาอังกฤษ/ตัวเลข อย่างน้อย 4 ตัว" autocomplete="username"></label>
     <label class="f">ตั้งรหัสผ่าน<input class="inp" id="r-p" type="password" placeholder="อย่างน้อย 8 ตัวอักษร" autocomplete="new-password"></label>
     <label class="f">ยืนยันรหัสผ่าน<input class="inp" id="r-p2" type="password" autocomplete="new-password"></label>
     <span class="err" id="r-err"></span>
     <button class="btn pri block" id="r-go">ส่งให้ผู้ดูแลระบบยืนยัน</button>`;
   $('#r-kh').onclick = () => khRegisterView(root, idToken, res.lineName || '');
+  // หลายเขต: เลือกเขตก่อน แล้วแสดงรายชื่อของเขตนั้น
+  const drawCands = () => {
+    const rg = $('#r-rg') ? $('#r-rg').value : '';
+    const list = res.candidates.filter((c) => !$('#r-rg') || c.region_id === rg);
+    pick = '';
+    $('#cands').innerHTML = $('#r-rg') && !rg ? '<div class="faint small">เลือกเขตเพื่อดูรายชื่อ</div>'
+      : list.length ? list.map((c) => `<button class="person" data-u="${esc(c.user_id)}" style="border:1.5px solid var(--line)"><span class="grow"><b>${esc(c.full_name)}</b><br><span class="faint">${esc(c.position)} • ${esc(c.role)}</span></span></button>`).join('') : '<div class="empty">ไม่มีรายชื่อว่าง — แจ้งผู้ดูแลระบบให้เพิ่มชื่อของคุณก่อน</div>';
+  };
+  drawCands();
+  if ($('#r-rg')) $('#r-rg').onchange = drawCands;
   on(box, '[data-u]', 'click', (e, b) => { pick = b.dataset.u; box.querySelectorAll('[data-u]').forEach((x) => (x.style.borderColor = x === b ? 'var(--accent)' : 'var(--line)')); });
   $('#r-go').onclick = async () => {
     const e = $('#r-err'), u = $('#r-u').value.trim(), p = $('#r-p').value, p2 = $('#r-p2').value;
@@ -134,11 +145,15 @@ function registerView(root, idToken, res, onDone) {
 async function khRegisterView(root, idToken, lineName) {
   const box = $('#lg', root);
   box.innerHTML = `<div class="loading" style="min-height:120px"><span class="spin"></span>กำลังโหลดรายชื่อแขวง…</div>`;
-  let units = [];
-  try { units = (await call('ping')).units || []; } catch (e) {}
+  let units = [], uReg = {}, regs = [];
+  try { const r = await call('ping'); units = r.units || []; uReg = r.unitRegion || {}; regs = r.regions || []; } catch (e) {}
+  // หลายเขต: แขวงจัดกลุ่มตามเขต
+  const unitOpts = regs.length > 1
+    ? regs.map((g) => { const l = units.filter((u) => uReg[u] === g.region_id); return l.length ? `<optgroup label="${esc(g.name)}">${l.map((u) => `<option>${esc(u)}</option>`).join('')}</optgroup>` : ''; }).join('')
+    : units.map((u) => `<option>${esc(u)}</option>`).join('');
   box.innerHTML = `<h2 style="font-size:22px">สมัครสมาชิกแขวง</h2>
     <p class="muted" style="margin:0;line-height:1.6">${lineName ? 'สวัสดี ' + esc(lineName) + ' — ' : ''}สำหรับเจ้าหน้าที่แขวงในสังกัด • แยกจากบุคลากรส่วนแผนงาน • ใช้ได้ หน้าแรก / ทะเบียนแผน / ตรวจแผน / ราคาวัสดุ (อ่านอย่างเดียว)</p>
-    <label class="f">แขวงที่สังกัด *${units.length ? `<select class="inp" id="k-unit"><option value="">— เลือกแขวง —</option>${units.map((u) => `<option>${esc(u)}</option>`).join('')}</select>` : '<input class="inp" id="k-unit" placeholder="ชื่อแขวงตามที่ผู้ดูแลระบบตั้งไว้">'}</label>
+    <label class="f">แขวงที่สังกัด *${units.length ? `<select class="inp" id="k-unit"><option value="">— เลือกแขวง —</option>${unitOpts}</select>` : '<input class="inp" id="k-unit" placeholder="ชื่อแขวงตามที่ผู้ดูแลระบบตั้งไว้">'}</label>
     <div class="fgrid"><label class="f">ชื่อ-สกุล *<input class="inp" id="k-name" autocomplete="name"></label><label class="f">ตำแหน่ง<input class="inp" id="k-pos" placeholder="เช่น นายช่างโยธา"></label></div>
     <label class="f">เบอร์ติดต่อ (ให้ผู้ดูแลระบบยืนยันตัวตน)<input class="inp" id="k-phone" inputmode="tel" placeholder="08x-xxx-xxxx"></label>
     <label class="f">ตั้งชื่อผู้ใช้<input class="inp" id="k-u" placeholder="ภาษาอังกฤษ/ตัวเลข อย่างน้อย 4 ตัว" autocomplete="username"></label>

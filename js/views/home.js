@@ -136,20 +136,47 @@ function rings(items, sel) {
   }).join('')}</svg>`;
 }
 
-function drawSet(el, kind, yearPlans) {
-  const M = setModel(kind, yearPlans), u = setUi[kind];
-  if (!M.cum.some((c) => c.k === u.k)) u.k = M.def;
+/** ตัวเลขของชุดหนึ่ง (ทั้งเขต หรือเฉพาะแขวง) ตามตัวเลือก % และ นับแผน/นับงบ */
+function setNums(M, u) {
   const byB = u.m === 'budget', val = (l) => (byB ? l.reduce((a, p) => a + p.budget, 0) / 1e6 : l.length);
   const fmtV = (v) => (byB ? v.toLocaleString('en-US', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) : String(Math.round(v)));
   const unitTxt = byB ? 'ล้านบาท' : 'แผน', tot = val(M.base), sel = M.cum.find((c) => c.k === u.k) || M.cum[0];
   const cum = M.cum.map((c) => { const l = M.base.filter(c.f), v = val(l), p = tot ? Math.round((v / tot) * 100) : 0; return { ...c, v, p, n: l.length, txt: `${fmtV(v)} จาก ${fmtV(tot)} ${unitTxt} (${p}%)` }; });
-  const S_ = cum.find((c) => c.k === (sel && sel.k)) || { v: 0, p: 0, l: '' };
+  const cur = cum.find((c) => c.k === (sel && sel.k)) || { v: 0, p: 0, l: '' };
   const segs = M.segs.map((s) => { const v = val(s.list), p = tot ? Math.round((v / tot) * 100) : 0; return { ...s, v, p, on: !!sel && s.list.length > 0 && s.list.every(sel.f), txt: `${fmtV(v)} ${unitTxt} · ${p}%`, tip: `${s.name}|${s.list.length} แผน • ${mil(s.list.reduce((a, x) => a + x.budget, 0))} ลบ. (${p}%)` }; });
+  return { fmtV, unitTxt, tot, cum, cur, segs };
+}
+
+/** กราฟย่อยรายแขวง (owner 2026-12-18: กดกราฟใหญ่ → แตกเป็นกราฟเล็กของแต่ละแขวง) • แบบกราฟ/ขั้นที่เลือก/นับแผน-งบ ใช้ค่าเดียวกับกราฟใหญ่ */
+function smallCharts(kind, yearPlans, u, big) {
+  const list = units().map((x) => ({ x, l: yearPlans.filter((p) => p.unit === x.name) })).filter((o) => o.l.length);
+  const keys = u.t === 'donut'
+    ? big.segs.map((s) => `<span class="${s.on ? '' : 'off'}"><i style="background:${esc(s.color)}"></i>${esc(s.name)}</span>`).join('')
+    : big.cum.map((c) => `<button data-pick="${esc(c.k)}" class="${c.k === big.cur.k ? '' : 'off'}"><i style="background:${esc(c.color)}"></i>${esc(c.l)}</button>`).join('');
+  return `<div class="row"><button class="btn sm" data-back>${icon('back', 14)}กลับกราฟรวม</button><b class="small">แยกรายแขวง</b></div>
+    <div class="hx-keys">${keys}</div>
+    <div class="hx-smalls">${list.map(({ x, l }, i) => {
+      const M = setModel(kind, l), N = setNums(M, u), c = N.cur;
+      const g = !M.base.length ? '<span class="faint hx-sm-none">ยังไม่มีแผนที่กรมเห็นชอบ</span>'
+        : u.t === 'bar' ? `<span class="hx-sm-bars">${N.cum.map((s) => `<span class="${s.k === c.k ? '' : 'off'}" data-tip="${esc(s.l + '|' + s.txt)}"><span class="hx-ftrack"><i style="width:${Math.max(s.v ? 2 : 0, s.p)}%;background:${esc(s.color)}"></i></span><small>${s.p}%</small></span>`).join('')}</span>`
+        : u.t === 'ring' ? rings(N.cum, c.k) : donutSVG(N.segs, N.tot || 1, c.p + '%', '');
+      return `<button class="hx-sm" data-su="${esc(x.name)}" style="animation-delay:${i * 45}ms" aria-label="${esc(uLabel(x.name) + ' ' + c.l + ' ' + c.p + '%')}"><b class="small hx-sm-n">${esc(uLabel(x.name))}</b>${g}${M.base.length ? `<span class="hx-sm-f">${u.t === 'donut' ? '' : `<b>${c.p}%</b>`}<span class="faint">${N.fmtV(c.v)} จาก ${N.fmtV(N.tot)} ${N.unitTxt}</span></span>` : ''}</button>`;
+    }).join('')}</div>
+    <span class="faint small">% ของแต่ละแขวง = ${esc(big.cur.l)} เทียบกับแผนของแขวงนั้น • แตะแขวงเพื่อดูแยกสำนัก</span>`;
+}
+
+function drawSet(el, kind, yearPlans) {
+  const M = setModel(kind, yearPlans), u = setUi[kind];
+  if (!M.cum.some((c) => c.k === u.k)) u.k = M.def;
+  const N = setNums(M, u), { fmtV, unitTxt, tot, cum, segs } = N, S_ = N.cur;
+  const foot = (t) => `<div class="row wrap hx-set-foot"><span class="faint small grow">${t}</span><button class="btn sm" data-into>แยกรายแขวง${icon('chev', 14)}</button></div>`;
+  const into = (svg) => `<button class="hx-into" data-into title="กดเพื่อดูแยกรายแขวง" aria-label="ดูกราฟแยกรายแขวง">${svg}</button>`;
   let chartH = '';
   if (!M.base.length) chartH = `<div class="faint hx-set-empty">${kind === 'proc' ? 'ยังไม่มีแผนที่กรมเห็นชอบในปีงบนี้' : 'ยังไม่มีแผนในปีงบนี้'}</div>`;
-  else if (u.t === 'bar') chartH = `<div class="hx-cbars">${cum.map((c, i) => `<button class="hx-cbar${c.k === S_.k ? ' on' : ''}" data-pick="${esc(c.k)}" data-tip="${esc(c.l + ' (ถึงขั้นนี้แล้ว)|' + c.txt)}"><span class="small hx-fname"><i style="background:${esc(c.color)}"></i>${esc(c.l)}</span><span class="hx-ftrack"><i style="width:${Math.max(c.v ? 1.5 : 0, tot ? (c.v / tot) * 100 : 0).toFixed(1)}%;background:${esc(c.color)};animation-delay:${i * 60}ms"></i></span><b class="num">${fmtV(c.v)}<small> · ${c.p}%</small></b></button>`).join('')}</div><span class="faint small">แถบ = ผ่านถึงขั้นนั้นแล้ว (นับรวมที่ไปขั้นถัดไป) • แตะแถบเพื่อเลือกเป็นตัวเลข %</span>`;
-  else if (u.t === 'ring') chartH = `<div class="hx-donutbox">${rings(cum, S_.k)}<ul class="hx-dleg">${cum.map((c) => `<li class="${c.k === S_.k ? '' : 'off'}" data-pick="${esc(c.k)}"><i style="background:${esc(c.color)}"></i><span class="grow">${esc(c.l)}</span><b>${c.p}%</b><span class="faint">${fmtV(c.v)}</span></li>`).join('')}</ul></div><span class="faint small">วงแหวน = ผ่านถึงขั้นนั้นแล้ว (สะสม) • แตะเพื่อเลือกเป็นตัวเลข %</span>`;
-  else chartH = `<div class="hx-donutbox">${donutSVG(segs, tot, fmtV(tot), unitTxt)}<ul class="hx-dleg">${segs.map((s) => `<li class="${s.on ? '' : 'off'}" data-tip="${esc(s.tip)}"><i style="background:${esc(s.color)}"></i><span class="grow">${esc(s.name)}</span><b>${fmtV(s.v)}</b><span class="faint">${s.p}%</span></li>`).join('')}</ul></div><span class="faint small">โดนัท = สถานะล่าสุดของแต่ละแผน • สีเข้ม = ชิ้นที่นับรวมใน "${esc(S_.l)}"</span>`;
+  else if (u.d) chartH = smallCharts(kind, yearPlans, u, N);
+  else if (u.t === 'bar') chartH = `<div class="hx-cbars">${cum.map((c, i) => `<button class="hx-cbar${c.k === S_.k ? ' on' : ''}" data-into data-pick="${esc(c.k)}" data-tip="${esc(c.l + ' (ถึงขั้นนี้แล้ว)|' + c.txt + '|กดเพื่อดูแยกรายแขวง')}"><span class="small hx-fname"><i style="background:${esc(c.color)}"></i>${esc(c.l)}</span><span class="hx-ftrack"><i style="width:${Math.max(c.v ? 1.5 : 0, tot ? (c.v / tot) * 100 : 0).toFixed(1)}%;background:${esc(c.color)};animation-delay:${i * 60}ms"></i></span><b class="num">${fmtV(c.v)}<small> · ${c.p}%</small></b></button>`).join('')}</div>${foot('แถบ = ผ่านถึงขั้นนั้นแล้ว (นับรวมที่ไปขั้นถัดไป) • กดแถบเพื่อดูขั้นนั้นแยกรายแขวง')}`;
+  else if (u.t === 'ring') chartH = `<div class="hx-donutbox">${into(rings(cum, S_.k))}<ul class="hx-dleg">${cum.map((c) => `<li class="${c.k === S_.k ? '' : 'off'}" data-pick="${esc(c.k)}"><i style="background:${esc(c.color)}"></i><span class="grow">${esc(c.l)}</span><b>${c.p}%</b><span class="faint">${fmtV(c.v)}</span></li>`).join('')}</ul></div>${foot('วงแหวน = ผ่านถึงขั้นนั้นแล้ว (สะสม) • กดวงแหวนเพื่อดูรายแขวง แตะชื่อเพื่อเลือกตัวเลข %')}`;
+  else chartH = `<div class="hx-donutbox">${into(donutSVG(segs, tot, fmtV(tot), unitTxt))}<ul class="hx-dleg">${segs.map((s) => `<li class="${s.on ? '' : 'off'}" data-tip="${esc(s.tip)}"><i style="background:${esc(s.color)}"></i><span class="grow">${esc(s.name)}</span><b>${fmtV(s.v)}</b><span class="faint">${s.p}%</span></li>`).join('')}</ul></div>${foot(`โดนัท = สถานะล่าสุดของแต่ละแผน • สีเข้ม = นับรวมใน "${esc(S_.l)}" • กดโดนัทเพื่อดูรายแขวง`)}`;
   el.innerHTML = `
     <div class="hx-set-head"><div class="col grow" style="gap:1px"><h2>${M.title}</h2><span class="faint small">${M.baseTxt} ${M.base.length} แผน</span></div>
       <div class="seg-ctl" data-t>${CHARTS.map(([k, l]) => `<button data-v="${k}" class="${u.t === k ? 'on' : ''}">${l}</button>`).join('')}</div></div>
@@ -161,8 +188,31 @@ function drawSet(el, kind, yearPlans) {
   el.querySelectorAll('[data-t] button').forEach((b) => (b.onclick = () => { u.t = b.dataset.v; redraw(); }));
   el.querySelectorAll('[data-m] button').forEach((b) => (b.onclick = () => { u.m = b.dataset.v; redraw(); }));
   el.querySelector('[data-k]').onchange = (e) => { u.k = e.target.value; redraw(); };
-  el.querySelectorAll('[data-pick]').forEach((b) => (b.onclick = () => { u.k = b.dataset.pick; redraw(); }));
+  el.querySelectorAll('.hx-dleg [data-pick], .hx-keys [data-pick]').forEach((b) => (b.onclick = () => { u.k = b.dataset.pick; redraw(); }));
+  // กดกราฟใหญ่ = เข้าดูรายแขวง (แถบ/วงที่กด = ขั้นที่เลือกด้วย) • โฟกัสไปปุ่มกลับ เพื่อให้ใช้คีย์บอร์ดต่อได้
+  const focus = (s) => { const b = el.querySelector(s); if (b) b.focus({ preventScroll: true }); };
+  el.querySelectorAll('[data-into]').forEach((b) => (b.onclick = (e) => { const a = e.target.closest('[data-pick]'); if (a) u.k = a.dataset.pick; u.d = true; redraw(); focus('[data-back]'); }));
+  const back = el.querySelector('[data-back]'); if (back) back.onclick = () => { u.d = false; redraw(); focus('[data-into]'); };
+  el.querySelectorAll('[data-su]').forEach((b) => (b.onclick = () => drill(b.dataset.su, yearPlans)));
 }
+
+/** ข้อมูลสำหรับภาพแดชบอร์ด (dashimg.js) = สิ่งที่แสดงบนหน้าแรกตอนนี้ ไม่รวมการ์ดส่วนตัว */
+function dashData(yearPlans) {
+  const sum = (l) => l.reduce((a, p) => a + p.budget, 0), PS = procStatuses(), last = PS[PS.length - 1], okL = yearPlans.filter((p) => p.pg === 'กรมเห็นชอบ');
+  const byUnit = units().map((u) => ({ u, l: yearPlans.filter((p) => p.unit === u.name) })).filter((o) => o.l.length), dept = yearPlans.filter(colsFor('plan').find((c) => c.k === 'dept').f).length;
+  const sets = ['plan', 'proc'].filter((k) => k === 'plan' || PS.length).map((kind) => {
+    const u = setUi[kind], M = setModel(kind, yearPlans);
+    return { kind, title: M.title, n: M.base.length, t: u.t, N: setNums(M, u), sub: `${M.baseTxt} ${M.base.length} แผน${u.m === 'budget' ? ' · นับตามงบประมาณ' : ''}${u.d ? ' · แยกรายแขวง' : ''}`,
+      units: u.d ? byUnit.map((o) => { const m = setModel(kind, o.l); return { label: uLabel(o.u.name), n: m.base.length, N: setNums(m, u) }; }) : null };
+  });
+  return { year: ui.year, n: yearPlans.length, sets,
+    lead: `งบประมาณรวม ${mil(sum(yearPlans))} ล้านบาท · ส่งกรมแล้ว ${pctOf(dept, yearPlans.length)}%${last ? ` · ${last.name}แล้ว ${pctOf(okL.filter((p) => p.status === last.status_code).length, okL.length)}% ของแผนที่เห็นชอบ` : ''}`,
+    groups: PLAN_GROUPS.map((g) => ({ l: g, color: gColor(g) })),
+    units: byUnit.map(({ u, l }) => { const t = tally(l, colsFor('plan')); return { label: uLabel(u.name), p: pctOf(t.dept, t.n), n: t.n, budget: t.budget, late: t.late, fix: t.fixN, band: PLAN_GROUPS.map((g) => ({ v: l.filter((p) => p.pg === g).length, color: gColor(g) })), proc: last && t.ok ? { l: last.name, color: last.color, v: l.filter((p) => p.status === last.status_code).length, of: t.ok } : null }; }),
+    offs: offices().map((o) => ({ o: o.short, b: sum(yearPlans.filter((p) => p.office === o.short)) })).filter((x) => yearPlans.some((p) => p.office === x.o)).sort((a, b) => b.b - a.b),
+    watch: [{ v: yearPlans.filter((p) => p.late).length, l: 'เลยกำหนดรอบส่ง', color: '#FF3B30' }, { v: yearPlans.filter((p) => p.st && truthy(p.st.need_reason)).length, l: 'ถูกส่งกลับแก้ไข', color: '#B25E00' }, { v: yearPlans.filter((p) => p.pg === PLAN_GROUPS[0]).length, l: PLAN_GROUPS[0] }].concat(PS.length ? [{ v: okL.filter((p) => !p.proc).length, l: 'เห็นชอบแล้ว รอเริ่มจัดซื้อ', color: '#6E3FA3' }] : []) };
+}
+
 export function view(main, arg, app) {
   if (!ui.year || !planYears().includes(ui.year)) ui.year = defaultYear();
   const years = planYears(), fy = currentFY();
@@ -185,7 +235,7 @@ export function view(main, arg, app) {
       <label class="hx-eye">แผนงานปีงบประมาณ <select id="hx-year" aria-label="ปีงบประมาณ">${years.length ? years.map((y) => `<option value="${y}" ${y === ui.year ? 'selected' : ''}>${y}${y === fy ? ' (ปัจจุบัน)' : ''}</option>`).join('') : `<option>${fy}</option>`}</select></label>
       <h1 class="hx-title">ภาพรวมแผนงาน <span class="hx-big">${n}</span> <span class="hx-unit-t">แผน</span></h1>
       <p class="hx-lead">งบประมาณรวม ${mil(sum(yearPlans))} ล้านบาท · ส่งกรมแล้ว ${pctOf(t.dept || 0, n)}%${PS.length ? ` · ${esc(PS[PS.length - 1].name)}แล้ว ${pctOf(yearPlans.filter((p) => p.status === PS[PS.length - 1].status_code).length, yearPlans.filter((p) => p.pg === 'กรมเห็นชอบ').length)}% ของแผนที่เห็นชอบ` : ''}${ui.year < fy ? ' · ปีงบนี้ปิดแล้ว' : ''}</p>
-      <div class="row wrap" style="gap:8px"><a class="btn pri" href="#/dash">${icon('chart', 16)}ตารางสรุปสถานะ</a>${isGuest() ? '' : `<a class="btn" href="#/plans">${icon('list', 16)}ทะเบียนแผน</a>`}</div>
+      <div class="row wrap" style="gap:8px"><a class="btn pri" href="#/dash">${icon('chart', 16)}ตารางสรุปสถานะ</a>${isGuest() ? '' : `<a class="btn" href="#/plans">${icon('list', 16)}ทะเบียนแผน</a>`}${years.length ? `<button class="btn" id="hx-img">${icon('image', 16)}บันทึกภาพ</button>` : ''}</div>
     </div>
   </section>
   ${!years.length ? `<div class="empty">ยังไม่มีแผนในทะเบียน — เริ่มจากหน้าทะเบียนแผน (ลงทะเบียน หรือ นำเข้าจาก Excel)</div>` : `
@@ -214,6 +264,7 @@ export function view(main, arg, app) {
   if ($('#hs-plan')) drawSet($('#hs-plan'), 'plan', yearPlans);
   if ($('#hs-proc')) drawSet($('#hs-proc'), 'proc', yearPlans);
   if ($('#h-side')) personal($('#h-side'), yearPlans);
+  if ($('#hx-img')) $('#hx-img').onclick = async () => { try { (await import('../dashimg.js')).dashDialog(dashData(yearPlans)); } catch (e) { toast('เปิดหน้าบันทึกภาพไม่สำเร็จ ลองใหม่อีกครั้ง', 'err'); } };
   $('#hx-year').onchange = (e) => { ui.year = Number(e.target.value); view(main, arg, app); };
   on(main, '[data-unit]', 'click', (e, b) => { ui.unit = b.dataset.unit; ui.office = 'all'; location.hash = '#/dash'; });
 }

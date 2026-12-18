@@ -1,10 +1,11 @@
 // ===== ตั้งค่าระบบ (ผู้ดูแลระบบคนเดียว) — แก้ตาราง cfg_ ในฐานข้อมูลโดยไม่ต้องแก้โค้ด =====
-import { S, staff, isKhUser, units, syncAt } from '../store.js';
+import { S, staff, isKhUser, units, syncAt, regions, regionShort } from '../store.js';
 import { call } from '../api.js';
 import { esc, $, $$, on, truthy } from '../util.js';
 import { toast, busy, icon, modal, modalHead, closeModal, stamp } from '../ui.js';
 
 const TABS = [
+  ['Regions', 'เขต (สทล.)', 'หลายเขตใช้ระบบเดียวกัน แต่ละเขตเห็นเฉพาะข้อมูลของตัวเอง • หน่วยงาน ผู้ใช้ และแผนของเขตไหน ให้เลือกเขตที่มุมขวาบนก่อนแก้ • กลุ่ม LINE = รหัสกลุ่ม (ขึ้นต้นด้วย C) ที่บอทแจ้งตอนเข้ากลุ่มของเขตนั้น • เขตที่มีข้อมูลแล้วลบไม่ได้ ให้ปิด เปิดใช้ แทน', { region_id: 'รหัส', name: 'ชื่อเต็ม', short: 'ชื่อย่อ (หัวรายงาน)', line_group_id: 'กลุ่ม LINE', sort: 'ลำดับ', active: 'เปิดใช้' }],
   ['Units', 'หน่วยงาน', 'เขตและแขวงในสังกัด • เลือกผู้ตรวจรายแขวงได้ที่นี่ หรือที่หัวกลุ่มในหน้าทะเบียนแผน', { unit_id: 'รหัส', name: 'ชื่อ', short: 'ย่อ', kind: 'ประเภท (เขต/แขวง)', province: 'จังหวัด', reviewer_id: 'ผู้ตรวจ', sort: 'ลำดับ', active: 'เปิดใช้' }],
   ['Offices', 'สำนัก / แหล่งงบ', 'มีรอบส่ง = มีกำหนดส่ง (จังหวัด/กลุ่มจังหวัดไม่มี)', { office_id: 'รหัส', short: 'ชื่อย่อ', full: 'ชื่อเต็ม', scope: 'ใช้กับ', has_round: 'มีรอบส่ง', sort: 'ลำดับ', active: 'เปิดใช้' }],
   ['Rounds', 'รอบการส่งแผน', 'กำหนดส่งรวมรายสำนักต่อปีงบ • วันที่รูปแบบ YYYY-MM-DD', { round_id: 'รหัส', fiscal_year: 'ปีงบ', office: 'สำนัก', name: 'ชื่อรอบ', due_date: 'กำหนดส่ง', remind_days: 'เตือนก่อน (วัน)', active: 'ใช้งาน' }],
@@ -22,7 +23,7 @@ const ui = { tab: 'Units', rows: null, dirty: false };
 
 export function view(main, arg, app) {
   if (arg) ui.tab = arg === 'users' ? 'users' : arg;
-  const tabs = TABS.map((t) => [t[0], t[1]]).concat([['users', 'ผู้ใช้และการเข้าถึง'], ['backup', 'สำรองข้อมูล']]);
+  const tabs = TABS.filter((t) => t[0] !== 'Regions' || S.cfg.cfg_Regions).map((t) => [t[0], t[1]]).concat([['users', 'ผู้ใช้และการเข้าถึง'], ['backup', 'สำรองข้อมูล']]);
   main.innerHTML = `
   <div class="page-head"><div class="t"><h1>ตั้งค่าระบบ</h1><span class="muted small">ค่าที่แก้ในหน้านี้ใช้กับทุกหน้าทันที</span></div><span class="tag gold">ผู้ดูแลระบบ: ${esc(S.user.full_name)}</span></div>
   <div class="row wrap">${tabs.map((t) => `<button class="chip ${ui.tab === t[0] ? 'on' : ''}" data-t="${t[0]}">${esc(t[1])}</button>`).join('')}</div>
@@ -63,7 +64,8 @@ function table(box, app) {
   if (!ui.rows) ui.rows = JSON.parse(JSON.stringify(S.cfg[key] || []));
   const cols = Object.keys(T[3]);
   const isBool = (c) => ui.rows.some((r) => typeof r[c] === 'boolean' || r[c] === 'TRUE' || r[c] === 'FALSE') || ['active', 'has_round', 'need_reason', 'has_link', 'link_plan', 'is_done', 'view_internal', 'edit_plan', 'update_status', 'manage_meeting', 'record_order', 'classify_file', 'edit_price', 'offsite'].includes(c);
-  box.innerHTML = `<div class="row wrap"><div class="grow"><h2 style="margin:0">${esc(T[1])}</h2><span class="muted small">${esc(T[2])}</span></div>
+  const rgNote = regions().length > 1 && T[0] === 'Units' ? ` <span class="tag green">${esc(regionShort())}</span>` : '';
+  box.innerHTML = `<div class="row wrap"><div class="grow"><h2 style="margin:0">${esc(T[1])}${rgNote}</h2><span class="muted small">${esc(T[2])}</span></div>
       <button class="btn sm" id="st-add">${icon('plus', 14)}เพิ่มแถว</button><button class="btn sm pri" id="st-save" ${ui.dirty ? '' : 'disabled'}>บันทึก</button></div>
     <div class="scroll-x"><table class="tbl"><thead><tr>${cols.map((c) => `<th>${esc(T[3][c])}</th>`).join('')}<th></th></tr></thead>
     <tbody>${ui.rows.map((r, i) => `<tr>${cols.map((c) => `<td>${isBool(c) ? `<input type="checkbox" aria-label="${esc(T[3][c])} แถว ${i + 1}" data-r="${i}" data-c="${c}" ${truthy(r[c]) ? 'checked' : ''} style="width:20px;height:20px;accent-color:var(--accent)">` : c === 'reviewer_id' ? `<select class="inp" style="height:36px;min-width:170px" aria-label="${esc(T[3][c])} แถว ${i + 1}" data-r="${i}" data-c="${c}"><option value="">— ไม่กำหนด —</option>${staff(true).map((u) => `<option value="${esc(u.user_id)}" ${u.user_id === r[c] ? 'selected' : ''}>${esc(u.full_name)}</option>`).join('')}</select>` : c === 'color' ? `<span class="row" style="gap:6px"><input type="color" aria-label="${esc(T[3][c])} แถว ${i + 1}" data-r="${i}" data-c="${c}" value="${esc(r[c] || '#888888')}" style="width:34px;height:30px;border:0;background:none"><span class="faint">${esc(r[c])}</span></span>` : `<input class="inp" style="height:36px;min-width:${c === 'name' || c === 'full' || c === 'note' || c === 'drive_folder' ? 180 : 90}px" aria-label="${esc(T[3][c])} แถว ${i + 1}" data-r="${i}" data-c="${c}" value="${esc(r[c] ?? '')}">`}</td>`).join('')}
@@ -76,7 +78,7 @@ function table(box, app) {
   $('#st-add', box).onclick = () => { const r = {}; cols.forEach((c) => (r[c] = isBool(c) ? true : '')); if ('sort' in T[3]) r.sort = ui.rows.length + 1; ui.rows.push(r); ui.dirty = true; table(box, app); };
   $('#st-save', box).onclick = async (e) => {
     const b = e.currentTarget; busy(b);
-    try { const r = await call('saveConfig', { table: key, rows: ui.rows }); S.cfg[key] = r.rows; ui.rows = null; ui.dirty = false; toast('บันทึก "' + T[1] + '" แล้ว • ทุกหน้าใช้ค่าใหม่'); app.refresh(); }
+    try { const r = await call('saveConfig', { table: key, rows: ui.rows }); S.cfg[key] = r.rows; ui.rows = null; ui.dirty = false; toast('บันทึก "' + T[1] + '" แล้ว • ทุกหน้าใช้ค่าใหม่'); if (key === 'cfg_Regions') app.reload(); else app.refresh(); }
     catch (x) { toast(x.message, 'err'); busy(b, false); }
   };
 }
@@ -88,7 +90,7 @@ function users(box, app) {
   const list = S.db.Users.filter((u) => flt === 'all' || (flt === 'staff' ? !isKhUser(u) && u.role !== 'ผู้เยี่ยมชม' : flt === 'kh' ? isKhUser(u) : u.role === 'ผู้เยี่ยมชม'));
   const editors = staff(true).filter((u) => u.can_edit_price === true || u.is_admin === true);
   const ck = 'style="width:20px;height:20px;accent-color:var(--accent)"';
-  box.innerHTML = `<div class="row wrap"><div class="grow"><h2 style="margin:0">ผู้ใช้และการเข้าถึง</h2><span class="muted small">บุคลากรส่วนแผนงานลงทะเบียนผ่าน LINE • สมาชิกแขวงสมัครเองที่หน้าเข้าสู่ระบบ (รหัส K…) หรือเพิ่มที่นี่โดยเลือกสังกัด • บัญชีผู้เยี่ยมชมสร้างที่นี่ • ผู้ดูแลระบบมีได้ 1 คน</span></div><button class="btn sm pri" id="us-add">${icon('plus', 14)}เพิ่มผู้ใช้</button></div>
+  box.innerHTML = `<div class="row wrap"><div class="grow"><h2 style="margin:0">ผู้ใช้และการเข้าถึง${regions().length > 1 ? ` <span class="tag green">${esc(regionShort())}</span>` : ''}</h2><span class="muted small">บุคลากรส่วนแผนงานลงทะเบียนผ่าน LINE • สมาชิกแขวงสมัครเองที่หน้าเข้าสู่ระบบ (รหัส K…) หรือเพิ่มที่นี่โดยเลือกสังกัด • บัญชีผู้เยี่ยมชมสร้างที่นี่ • ผู้ดูแลระบบมีได้ 1 คน</span></div><button class="btn sm pri" id="us-add">${icon('plus', 14)}เพิ่มผู้ใช้</button></div>
     <section class="card col" style="gap:8px;background:var(--soft);box-shadow:none">
       <div class="row wrap"><b class="grow">ผู้มีสิทธิ์แก้ไขราคาวัสดุ <span class="faint small">(${editors.length} คน • ผู้ดูแลระบบแก้ได้เสมอ • คนอื่นและสมาชิกแขวงทุกคน = อ่านอย่างเดียว)</span></b><button class="btn sm pri" id="pe-save" disabled>บันทึกรายชื่อ</button></div>
       <div class="row wrap" style="gap:6px">${staff(true).map((u) => `<label class="chip ${u.can_edit_price === true || u.is_admin === true ? 'on' : ''}" style="gap:6px"><input type="checkbox" data-pe="${esc(u.user_id)}" ${u.can_edit_price === true || u.is_admin === true ? 'checked' : ''} ${u.is_admin === true ? 'disabled' : ''} style="accent-color:var(--accent)">${esc(u.full_name)}</label>`).join('')}</div>
