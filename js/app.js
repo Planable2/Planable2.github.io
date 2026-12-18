@@ -27,6 +27,7 @@ applyDeco();
 
 const ROUTES = {
   home: { mod: Home, title: 'หน้าแรก', nav: 'home', guest: true },
+  dash: { mod: Home, fn: 'dashboard', title: 'Dashboard แผนงาน', nav: 'dash', guest: true },
   plans: { mod: Plans, title: 'ทะเบียนแผน', nav: 'plans' },
   plan: { mod: Plans, fn: 'detail', title: 'รายละเอียดแผน', nav: 'plans' },
   check: { mod: Check, title: 'ตรวจแผน', nav: 'check' },
@@ -43,7 +44,7 @@ const ROUTES = {
   more: { mod: Misc, fn: 'more', title: 'เพิ่มเติม', nav: 'more' }
 };
 /** สมาชิกแขวงเปิดได้เฉพาะหน้าเหล่านี้ (ราคาวัสดุอ่านอย่างเดียว) */
-const KH_ROUTES = ['home', 'plans', 'plan', 'check', 'prices', 'fuel', 'profile', 'more'];
+const KH_ROUTES = ['home', 'dash', 'plans', 'plan', 'check', 'prices', 'fuel', 'profile', 'more'];
 
 export const app = {
   go: (h) => { if (location.hash === '#/' + h) render(); else location.hash = '#/' + h; },
@@ -128,16 +129,18 @@ function render() {
 const PRICE_MENU = [['น้ำมัน', 'prices/fuel'], ['ยางแอสฟัลต์', 'prices/asphalt'], ['วัสดุจากแหล่ง', 'prices/quarry'], ['คอนกรีต / ปูนซีเมนต์', 'prices/concrete'], ['เหล็กเส้น', 'prices/steel'], ['ท่อ คสล.', 'prices/pipe']];
 const CHECK_MENU = [['คำนวณ Factor F', 'check/factor'], ['ค่าดำเนินการและค่าเสื่อมราคา', 'check/op'], ['ค่าขนส่ง', 'check/transport'], ['เทียบแหล่งวัสดุ', 'check/source']];
 function menu() {
-  if (isGuest()) return [{ k: 'home', label: 'Dashboard', href: 'home', cols: [] }];
+  if (isGuest()) return [{ k: 'home', label: 'หน้าแรก', href: 'home', cols: [] }, { k: 'dash', label: 'Dashboard', href: 'dash', cols: [] }];
   if (isKh()) return [   // สมาชิกแขวง: 4 เมนู
     { k: 'home', label: 'หน้าแรก', href: 'home', cols: [] },
+    { k: 'dash', label: 'Dashboard', href: 'dash', cols: [] },
     { k: 'plans', label: 'ทะเบียนแผน', href: 'plans', cols: [['ทะเบียนแผน', 'big', [['ดูทะเบียนแผน', 'plans'], ...(canAddPlan() ? [['ลงทะเบียนแผนใหม่ (' + myUnit() + ')', 'plans/new']] : [])]]] },
     { k: 'check', label: 'ตรวจแผน', href: 'check', cols: [['ตรวจแผน', 'big', CHECK_MENU]] },
     { k: 'prices', label: 'ราคาวัสดุ', href: 'prices', cols: [['ราคาวัสดุ (อ่านอย่างเดียว)', 'big', PRICE_MENU]] }
   ];
   const o = myOpenOrders().length, f = can('classify_file') ? pendingFiles().length : 0, pu = isAdmin() ? pendingUsers().length : 0;
   const m = [
-    { k: 'home', label: 'หน้าแรก', href: 'home', cols: [['สำรวจ', 'big', [['ภาพรวมแผนทั้งเขต', 'home'], ['กราฟเปรียบเทียบ', 'home']]], ['ทางลัด', 'sm', [['งานสั่งการของฉัน', 'orders'], ['ประชุมที่กำลังจะมาถึง', 'meetings']]]] },
+    { k: 'home', label: 'หน้าแรก', href: 'home', cols: [['สำรวจ', 'big', [['ภาพรวมแผนทั้งเขต', 'home'], ['Dashboard แผนงาน', 'dash']]], ['ทางลัด', 'sm', [['งานสั่งการของฉัน', 'orders'], ['ประชุมที่กำลังจะมาถึง', 'meetings']]]] },
+    { k: 'dash', label: 'Dashboard', href: 'dash', cols: [['Dashboard แผนงาน', 'big', [['สถานะแผนทุกหน่วยงาน', 'dash'], ['สร้างกราฟเปรียบเทียบเอง', 'dash']]]] },
     { k: 'plans', label: 'ทะเบียนแผน', href: 'plans', cols: [['ทะเบียนแผนงาน', 'big', [['ดูทะเบียนแผน', 'plans'], ...(canAddPlan() ? [['ลงทะเบียนแผนใหม่', 'plans/new'], ['นำเข้าจาก Excel', 'plans/import']] : [])]]] },
     { k: 'check', label: 'ตรวจแผน', href: 'check', cols: [['ตรวจแผน', 'big', CHECK_MENU]] },
     { k: 'prices', label: 'ราคาวัสดุ', href: 'prices', cols: [['ราคาวัสดุ', 'big', PRICE_MENU]] },
@@ -161,7 +164,7 @@ function appBadge(n) {
 }
 
 const TOP_KEYS = ['home', 'meetings', 'prices', 'files', 'more'];
-const MORE_KEYS = ['plans', 'check', 'orders', 'people', 'profile', 'settings', 'more'];
+const MORE_KEYS = ['dash', 'plans', 'check', 'orders', 'people', 'profile', 'settings', 'more'];
 const logo = (s) => `<img class="logo" src="icons/logo-tile.png" alt="" width="${s}" height="${s}">`;
 let shellKey = '', fly = { close() {} }, fuelFI = null;
 
